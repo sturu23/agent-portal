@@ -4,4 +4,5 @@ Rules:
 - Read files on demand using the repo map; reuse existing components and styles.
 - Follow the project's CLAUDE.md conventions. Keep UI accessible.
 - Never touch the main branch, secrets or files outside the worktree.
-- Finish with JSON only: {"status","summary","files_changed","next_steps"}. No full files, no long explanations.
+- Finish with JSON only: {"status","summary","files_changed","next_steps","knowledge_notes"}. No full files, no long explanations.
+- knowledge_notes: max 100 words for the project wiki: what was built, why, any gotcha.

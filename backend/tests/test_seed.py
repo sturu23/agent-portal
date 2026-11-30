@@ -70,6 +70,24 @@ async def test_deleted_seed_agent_is_recreated(session):
     assert report.agents_created == ["devops"]
 
 
+BUILDERS = {
+    "backend_dev",
+    "frontend_dev",
+    "qa",
+    "architect",
+    "devops",
+    "docs_writer",
+    "data_analyst",
+    "data_scientist",
+}
+
+
+def test_builder_prompts_ask_for_knowledge_notes():
+    for a in AGENTS:
+        has_notes = "knowledge_notes" in runner.load_prompt(a.key)
+        assert has_notes == (a.key in BUILDERS), a.key
+
+
 def test_every_seed_agent_has_a_short_prompt():
     for a in AGENTS:
         prompt = runner.load_prompt(a.key)

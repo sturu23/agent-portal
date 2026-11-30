@@ -6,8 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.api.errors import bad_request, not_found
-from app.config import get_settings
 from app.core.events import commit, emit
+from app.core.settings_store import effective_budgets as core_effective_budgets
 from app.db.models import Setting
 from app.seed.data import DEFAULT_SETTINGS
 
@@ -23,14 +23,7 @@ async def get_all(session: AsyncSession = Depends(get_session)) -> dict[str, Any
 @router.get("/effective-budgets", response_model=dict[str, Any])
 async def effective_budgets(session: AsyncSession = Depends(get_session)) -> dict[str, Any]:
     """Budgets after applying .env defaults where Settings leave them null."""
-    env = get_settings()
-    row = await session.get(Setting, "budgets")
-    value = (row.value if row else {}) or {}
-    return {
-        "daily_token_budget": value.get("daily_token_budget") or env.daily_token_budget,
-        "daily_opus_token_budget": value.get("daily_opus_token_budget")
-        or env.daily_opus_token_budget,
-    }
+    return await core_effective_budgets(session)
 
 
 @router.put("/{key}", response_model=dict[str, Any])

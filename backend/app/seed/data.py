@@ -12,7 +12,7 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 1
+SEED_PROMPT_VERSION = 2  # v2: builder agents return knowledge_notes (spec 6.1)
 
 # Claude Code tool names. Bash permission rules are added per project in Phase 2/3
 # (after verifying the current CLI permission-rule syntax).
@@ -182,8 +182,16 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "workers": {
         "paused": False,
         "paused_reason": None,
+        # Set for automatic pauses (usage limit, daily budget); the worker resumes after it.
+        "paused_until": None,
         "max_parallel_runs": 1,
     },
+    # Claude Code CLI provider. system_prompt_mode: "replace" (our prompt only; ~38% fewer
+    # input tokens in the Phase 2 smoke test) or "append" (after Claude Code's own prompt).
+    "provider": {"system_prompt_mode": "replace"},
+    # Auto-pause the worker when Claude Pro usage (from the CLI's rate_limit_event) reaches
+    # these percentages; it resumes after the window resets.
+    "usage_limits": {"pause_at_five_hour_pct": 90, "pause_at_seven_day_pct": 85},
     "pipeline": {
         "max_review_rounds": 2,
         "max_check_attempts": 3,

@@ -44,7 +44,8 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
 
     # Budgets
-    daily_token_budget: int = 2_000_000
+    # All tokens of all runs per local day (input incl. cache reads/writes + output).
+    daily_token_budget: int = 150_000
     daily_opus_token_budget: int = 300_000
     opus_over_budget_action: str = "approval"  # approval | sonnet
 
