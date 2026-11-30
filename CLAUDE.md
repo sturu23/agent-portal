@@ -1,6 +1,7 @@
 # Agent Portal — conventions
 
 Local single-user "AI software agency". See README.md for architecture and setup.
+Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build phase by phase; stop for review after each.
 
 ## Layout
 - `backend/app/core` — shared logic (api + worker). No FastAPI imports here.
