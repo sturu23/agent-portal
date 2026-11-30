@@ -11,7 +11,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 
 const DESCRIPTIONS: Record<string, string> = {
-  workers: "Pause switch and parallel runs.",
+  workers: "Pause switch and parallel runs. paused_until = automatic resume time.",
+  usage_limits:
+    "Auto-pause the worker when Claude Pro usage reaches these % (5-hour / 7-day window); it resumes after the reset.",
+  provider: 'Claude Code CLI. system_prompt_mode: "replace" (fewer tokens) or "append" (after Claude Code\'s own prompt).',
   pipeline: "Review rounds, check-fix attempts and provider retries.",
   approvals: "Approval gates and the token threshold that requires approval before a run.",
   context: "Context pack size limits and memory settings.",
@@ -39,6 +42,7 @@ function SettingCard({ k, value }: { k: string; value: unknown }) {
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["budgets"] });
+      qc.invalidateQueries({ queryKey: ["worker"] });
       toast.success(`Saved '${k}'`);
     },
     onError: (e) => toast.error(e.message),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Activity,
   BarChart3,
@@ -11,12 +11,16 @@ import {
   Inbox,
   KeyRound,
   LayoutDashboard,
+  Pause,
+  Play,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense } from "react";
+import { toast } from "sonner";
 
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -43,13 +47,76 @@ const STATUS_DOT: Record<string, string> = {
   unknown: "bg-zinc-500",
 };
 
+function pct(v: unknown): string {
+  return typeof v === "number" ? `${Math.round(v)}%` : "—";
+}
+
+function WorkerSwitch() {
+  const qc = useQueryClient();
+  const worker = useQuery({ queryKey: ["worker"], queryFn: api.worker.status, refetchInterval: 15_000 });
+  const toggle = useMutation({
+    mutationFn: () => (worker.data?.paused ? api.worker.resume() : api.worker.pause({ reason: "paused by user" })),
+    onSuccess: (w) => {
+      qc.setQueryData(["worker"], w);
+      toast.success(w.paused ? "Workers paused" : "Workers resumed");
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const w = worker.data;
+  if (!w) return null;
+  const left = Math.max(w.daily_token_cap - w.tokens_today, 0);
+  const until = w.paused_until ? new Date(w.paused_until).toLocaleString() : null;
+  return (
+    <>
+      <div className="flex items-center gap-2">
+        <span className={cn("size-2 shrink-0 rounded-full", w.paused ? "bg-amber-500" : "bg-emerald-500")} />
+        <span className="font-medium">Worker</span>
+        <span className="text-muted-foreground">
+          {w.paused ? "paused" : w.running.length ? `running ${w.running.length}` : "idle"}
+        </span>
+        <Button
+          size="xs"
+          variant={w.paused ? "default" : "outline"}
+          className="ml-auto h-6 px-2"
+          disabled={toggle.isPending}
+          onClick={() => toggle.mutate()}
+          title={w.paused ? "Resume all workers" : "Kill switch: stop starting new runs"}
+        >
+          {w.paused ? <Play className="size-3" /> : <Pause className="size-3" />}
+          {w.paused ? "Resume" : "Pause"}
+        </Button>
+      </div>
+      {w.paused && w.paused_reason && (
+        <p className="truncate text-amber-500" title={until ? `${w.paused_reason} (until ${until})` : w.paused_reason}>
+          {w.paused_reason}
+        </p>
+      )}
+      <div className="flex items-center justify-between text-muted-foreground">
+        <span>Tokens left today</span>
+        <span className="font-mono text-foreground" title={`${w.tokens_today} of ${w.daily_token_cap} used`}>
+          {formatTokens(left)} / {formatTokens(w.daily_token_cap)}
+        </span>
+      </div>
+      <div className="flex items-center justify-between text-muted-foreground">
+        <span>Claude usage 5h · 7d</span>
+        <span
+          className="font-mono text-foreground"
+          title={`Auto-pause at ${w.usage_limits.pause_at_five_hour_pct}% (5h) / ${w.usage_limits.pause_at_seven_day_pct}% (7d)`}
+        >
+          {pct(w.usage?.five_hour_pct)} · {pct(w.usage?.seven_day_pct)}
+        </span>
+      </div>
+    </>
+  );
+}
+
 function SidebarFooter() {
   const cli = useQuery({
     queryKey: ["accounts", "claude-code"],
     queryFn: () => api.accounts.claudeCode(),
     refetchInterval: 60_000,
   });
-  const budgets = useQuery({ queryKey: ["budgets"], queryFn: api.settings.budgets });
 
   const status = cli.data?.status ?? (cli.isError ? "error" : "unknown");
   return (
@@ -61,13 +128,7 @@ function SidebarFooter() {
           {cli.data?.subscription_type ?? status.replaceAll("_", " ")}
         </span>
       </div>
-      <div className="flex items-center justify-between text-muted-foreground">
-        <span>Budget left today</span>
-        {/* Usage tracking arrives with runs in Phase 2; until then nothing is spent. */}
-        <span className="font-mono text-foreground">
-          {budgets.data ? formatTokens(budgets.data.daily_token_budget) : "—"}
-        </span>
-      </div>
+      <WorkerSwitch />
     </div>
   );
 }

@@ -30,6 +30,17 @@ async def test_effective_budget_falls_back_to_env_then_override(session):
     assert (await effective_budgets(session))["daily_token_budget"] == 5000
 
 
+async def test_usage_limits_are_editable_and_validated(client):
+    ok = {"pause_at_five_hour_pct": 80, "pause_at_seven_day_pct": 70}
+    r = await client.put("/api/settings/usage_limits", json=ok)
+    assert r.status_code == 200 and r.json()["usage_limits"] == ok
+    bad = {"pause_at_five_hour_pct": 150, "pause_at_seven_day_pct": 70}
+    r = await client.put("/api/settings/usage_limits", json=bad)
+    assert r.status_code == 422 and "1 to 100" in r.json()["detail"]
+    r = await client.put("/api/settings/provider", json={"system_prompt_mode": "weird"})
+    assert r.status_code == 422
+
+
 def test_default_daily_token_cap_is_low():
     from app.config import Settings
 

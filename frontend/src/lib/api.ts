@@ -11,6 +11,14 @@ export type Account = Schemas["AccountOut"];
 export type ClaudeCodeStatus = Schemas["ClaudeCodeStatusOut"];
 export type PortalEvent = Schemas["EventOut"];
 export type SettingsMap = Record<string, unknown>;
+export type Task = Schemas["TaskOut"];
+export type TaskCreate = Schemas["TaskCreate"];
+export type TaskUpdate = Schemas["TaskUpdate"];
+export type TaskStatus = Schemas["TaskStatus"];
+export type Run = Schemas["RunOut"];
+export type RunDetail = Schemas["RunDetailOut"];
+export type RunStep = Schemas["RunStepOut"];
+export type WorkerStatus = Schemas["WorkerStatusOut"];
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
@@ -104,5 +112,32 @@ export const api = {
       q.set("limit", String(params.limit ?? 100));
       return request<PortalEvent[]>(`/api/events?${q}`);
     },
+    streamUrl: () => `${API_URL}/api/events/stream`,
+  },
+  tasks: {
+    list: (params: { project_id?: number; status?: TaskStatus[] } = {}) => {
+      const q = new URLSearchParams();
+      if (params.project_id) q.set("project_id", String(params.project_id));
+      params.status?.forEach((s) => q.append("status", s));
+      return request<Task[]>(`/api/tasks?${q}`);
+    },
+    get: (id: number) => request<Task>(`/api/tasks/${id}`),
+    create: (body: TaskCreate) => request<Task>("/api/tasks", json("POST", body)),
+    update: (id: number, body: TaskUpdate) => request<Task>(`/api/tasks/${id}`, json("PATCH", body)),
+    run: (id: number) => request<Task>(`/api/tasks/${id}/run`, { method: "POST" }),
+    cancel: (id: number) => request<Task>(`/api/tasks/${id}/cancel`, { method: "POST" }),
+    transition: (id: number, status: TaskStatus) =>
+      request<Task>(`/api/tasks/${id}/transition`, json("POST", { status })),
+    runs: (id: number) => request<Run[]>(`/api/tasks/${id}/runs`),
+  },
+  runs: {
+    get: (id: number) => request<RunDetail>(`/api/runs/${id}`),
+    cancel: (id: number) => request<{ requested: boolean }>(`/api/runs/${id}/cancel`, { method: "POST" }),
+  },
+  worker: {
+    status: () => request<WorkerStatus>("/api/worker"),
+    pause: (body: { reason?: string; cancel_running?: boolean } = {}) =>
+      request<WorkerStatus>("/api/worker/pause", json("POST", body)),
+    resume: () => request<WorkerStatus>("/api/worker/resume", { method: "POST" }),
   },
 };

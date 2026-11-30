@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core.errors import Invalid
 from app.db.models import Setting
 from app.seed.data import DEFAULT_SETTINGS
 
@@ -27,6 +28,24 @@ async def set_setting(session: AsyncSession, key: str, value: dict[str, Any]) ->
         session.add(Setting(key=key, value=value))
     else:
         row.value = value
+
+
+def validate_setting(key: str, value: Any) -> None:
+    """Checks for settings the worker relies on. Raises Invalid with a readable message."""
+    if key == "usage_limits":
+        for k in ("pause_at_five_hour_pct", "pause_at_seven_day_pct"):
+            v = value.get(k)
+            if v is not None and (not isinstance(v, int | float) or not 1 <= v <= 100):
+                raise Invalid(f"usage_limits.{k} must be a number from 1 to 100 (or null = off)")
+    if key == "provider" and value.get("system_prompt_mode", "replace") not in (
+        "replace",
+        "append",
+    ):
+        raise Invalid('provider.system_prompt_mode must be "replace" or "append"')
+    if key == "workers":
+        n = value.get("max_parallel_runs", 1)
+        if not isinstance(n, int) or n < 1:
+            raise Invalid("workers.max_parallel_runs must be an integer ≥ 1")
 
 
 async def effective_budgets(session: AsyncSession) -> dict[str, int]:
