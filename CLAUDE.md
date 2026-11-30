@@ -1,0 +1,26 @@
+# Agent Portal — conventions
+
+Local single-user "AI software agency". See README.md for architecture and setup.
+
+## Layout
+- `backend/app/core` — shared logic (api + worker). No FastAPI imports here.
+- `backend/app/api` — HTTP only: routers call core/db, no business rules inline.
+- `backend/app/worker` — background process.
+- `frontend/` — Next.js App Router, TS, Tailwind, shadcn/ui, dark theme.
+- `infra/` — Docker Compose (Postgres + Redis only).
+
+## Rules
+- All config via `.env` → `app.config.Settings`. No hardcoded hosts, ports, paths, secrets.
+- Bind everything to 127.0.0.1.
+- Every state change writes an `events` row via `app.core.events.emit`.
+- Task status changes only via `app.core.statuses` transition table.
+- DB schema changes only via Alembic migrations (`alembic revision --autogenerate`, then review).
+- Routes depend on `get_current_user` (auth seam), even though it is a stub.
+- Python: async SQLAlchemy 2 style, type hints, ruff. Tests: pytest + pytest-asyncio.
+- Frontend: API types generated from OpenAPI (`npm run gen:api`); don't hand-write API types.
+- Keep agent system prompts short and stable (prompt caching).
+
+## Commands
+- Start / stop: `.\scripts\portal.ps1 start|stop|status`
+- Backend tests: `cd backend; .\.venv\Scripts\python -m pytest`
+- Lint: `cd backend; .\.venv\Scripts\ruff check .`
