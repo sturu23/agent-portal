@@ -30,4 +30,8 @@ Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build pha
 - Next.js 16: read `frontend/node_modules/next/dist/docs/` before using unfamiliar APIs.
   `cacheComponents` is on: client hooks like `useParams`/`usePathname` must sit under `<Suspense>`.
 - shadcn/ui here uses Base UI (not Radix): use `render={<Link/>}` + `nativeButton={false}`, not `asChild`.
-- Shell out via `app.core.proc.run_cmd` (thread-based); asyncio subprocesses fail on some Windows loops.
+- Shell out via `app.core.proc.run_cmd` / `StreamProc` (thread-based); asyncio subprocesses fail on some Windows loops.
+- Claude Code CLI flags are verified in `app/core/providers/claude_code.py` (docstring). Never use `--bare` (skips the
+  subscription login). Tokens come from `result.modelUsage`, not `usage`.
+- Task worktrees must live outside any folder with a `CLAUDE.md`/`AGENTS.md` (the CLI loads parent-folder files).
+- Tests never spend tokens: replay `tests/fixtures/claude_cli/*.jsonl` or use `tests/fixtures/fake_claude.py`.

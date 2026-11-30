@@ -4,9 +4,10 @@ A personal AI software agency that runs on your own machine. A team of AI agents
 builds, tests and ships your projects. You supervise everything from a local dashboard.
 Single user, Windows, everything bound to `127.0.0.1`.
 
-> **Status: Phase 1 (Foundation).** Infra, schema, API, dashboard shell, projects and agents
-> CRUD, and the Claude Code CLI check are done. Agents don't run yet; task execution starts
-> in Phase 2. See [Build phases](#build-phases).
+> **Status: Phase 2 (Engine).** You can create tasks, assign an agent and run them: the worker
+> runs the Claude Code CLI in a git worktree per task, records the trace, tokens and cost, and
+> streams activity live. CTO planning, checks, review and merge come in Phase 3.
+> See [Build phases](#build-phases). Full spec: [docs/AGENT_PORTAL_SPEC.md](docs/AGENT_PORTAL_SPEC.md).
 
 ---
 
@@ -119,14 +120,47 @@ default budgets. Nothing is hardcoded. The frontend reads the same file through
 |---|---|---|
 | `POSTGRES_PORT` / `REDIS_PORT` | `5433` / `6380` | Non-standard ports, so they don't clash with local services |
 | `API_PORT` / `FRONTEND_PORT` | `8000` / `3000` | |
-| `WORKTREE_ROOT` | `./.worktrees` | Where task git worktrees go (Phase 3) |
+| `WORKTREE_ROOT` | *(empty → `%LOCALAPPDATA%\AgentPortal\worktrees`)* | Where task worktrees go. Must **not** be inside a folder with a `CLAUDE.md`/`AGENTS.md` (such as this repo): Claude Code loads those from parent folders. The worker refuses such a location. |
 | `CLAUDE_BIN` | *(empty → PATH)* | Absolute path to the CLI if it isn't on PATH |
-| `CLAUDE_MAX_PARALLEL_RUNS` | `1` | |
-| `DAILY_TOKEN_BUDGET`, `DAILY_OPUS_TOKEN_BUDGET` | `2000000`, `300000` | Limits you set yourself; can be overridden in Settings |
+| `CLAUDE_MAX_PARALLEL_RUNS` | `1` | Upper bound for `workers.max_parallel_runs` |
+| `DAILY_TOKEN_BUDGET` | `150000` | All tokens of all runs per local day (input incl. cache + output). The worker pauses until midnight when reached. Override in Settings → `budgets`. |
+| `DAILY_OPUS_TOKEN_BUDGET` | `300000` | Used by the model router (Phase 3) |
 | `ANTHROPIC_API_KEY` | *(empty)* | Optional API provider (Phase 5) |
 
 Runtime settings (pipeline limits, approval gates, router rules, budgets) are stored in the
-database and edited on the **Settings** page.
+database and edited on the **Settings** page. Phase 2 adds:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `usage_limits` | 5-hour 90%, 7-day 85% | Auto-pause the worker when your Claude Pro usage (reported by the CLI on every run) reaches these percentages; it resumes after the window resets. Never overrides a pause you set yourself. |
+| `provider.system_prompt_mode` | `replace` | `replace` = only the agent's short prompt (~38% fewer input tokens in the smoke test); `append` = after Claude Code's own system prompt |
+| `workers` | not paused, 1 parallel run | The kill switch writes here; `paused_until` is set for automatic pauses |
+
+## Running tasks (Phase 2)
+
+1. **Tasks → New task**: pick a project and an agent, write acceptance criteria, optionally
+   depend on other tasks. "Run as soon as dependencies are done" schedules it.
+2. The worker takes ready tasks by priority, creates a git worktree on branch
+   `task/<id>-<slug>` (main is never touched) and runs `claude -p` there with the agent's
+   prompt, tools and limits.
+3. On success it commits the agent's changes **to the task branch** and marks the task
+   `done`; the branch stays for you to inspect (merging arrives in Phase 3). Tasks that depend
+   on it become ready.
+4. The task page shows every run: tokens, equivalent cost, turns, the step-by-step trace, the
+   structured result (incl. `knowledge_notes` for the Phase 4 wiki) and the diff.
+
+| Outcome | Task becomes |
+|---|---|
+| Agent finished (`done`) | `done` |
+| Agent says it needs a decision (`blocked`) | `blocked` |
+| Agent `failed`/`partial`, max turns, max tool calls, cost budget, timeout | `failed` |
+| CLI/provider error | `ready` again with backoff (10s, 60s, 300s), then `blocked` |
+| Claude usage limit | `ready` again; worker paused until the reset time |
+| You stop the run | `blocked` (or `cancelled` with **Cancel task**) |
+
+**Kill switch:** Pause/Resume in the sidebar stops new runs (`POST /api/worker/pause` with
+`cancel_running: true` also stops runs in progress). Pause one project by setting its status
+to `paused`. Stop one run from the task page.
 
 ## Architecture
 
@@ -207,8 +241,8 @@ Conventions are in [CLAUDE.md](CLAUDE.md).
 
 1. **Foundation (done).** Infra, schema and migrations, API skeleton, dashboard shell,
    projects and agents CRUD with seed data, Accounts page with the CLI check.
-2. **Engine.** Tasks and DAG, Redis queue, worker, ClaudeCodeProvider, run traces,
-   SSE live feed, kill switch.
+2. **Engine (done).** Tasks and DAG, Redis queue, worker, ClaudeCodeProvider, run traces,
+   SSE live feed, kill switch, minimal worktrees, daily token cap, Claude usage auto-pause.
 3. **Team workflow.** CTO planning and approval, worktrees, automated checks, review
    pipeline, approval gates, kanban, task detail, diff viewer, model router.
 4. **Memory and tools.** Knowledge base with local embeddings, decision log, agent lessons,
@@ -226,4 +260,6 @@ Conventions are in [CLAUDE.md](CLAUDE.md).
 | Accounts page: *Not installed* | Install the Claude Code CLI or set `CLAUDE_BIN` |
 | Accounts page: *Not logged in* | Run `claude auth login`, then click **Re-check** |
 | Dashboard shows *API not reachable* | `.\scripts\portal.ps1 logs api` |
+| Tasks stay `ready` | Check the sidebar: worker paused (reason shown), daily token cap, project paused, or a provider retry is scheduled. `.\scripts\portal.ps1 logs worker` |
+| Task blocked: *WORKTREE_ROOT … is inside a folder with CLAUDE.md* | Set `WORKTREE_ROOT` in `.env` to a folder outside any project, or leave it empty |
 | Changed `POSTGRES_PASSWORD` after first start | The DB volume keeps the old password. Run `docker compose --env-file .env -f infra/docker-compose.yml down -v` (**deletes data**) or change it back |
