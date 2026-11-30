@@ -1,0 +1,237 @@
+"""Seed definitions: the default agent team and global settings.
+
+Bump SEED_PROMPT_VERSION when prompts in seed/prompts change; seeding then updates
+prompts of seed agents the user has not customized.
+"""
+
+from dataclasses import dataclass, field
+from decimal import Decimal
+
+HAIKU = "claude-haiku-5-5"
+SONNET = "claude-sonnet-5-5"
+OPUS = "claude-opus-5-5"
+ALL_MODELS = [HAIKU, SONNET, OPUS]
+
+SEED_PROMPT_VERSION = 1
+
+# Claude Code tool names. Bash permission rules are added per project in Phase 2/3
+# (after verifying the current CLI permission-rule syntax).
+READ_ONLY = ["Read", "Glob", "Grep"]
+CODER = [*READ_ONLY, "Edit", "Write"]
+WEB = ["WebSearch", "WebFetch"]
+
+
+@dataclass(frozen=True)
+class AgentSeed:
+    key: str
+    name: str
+    role: str
+    default_model: str
+    enabled: bool
+    allowed_tools: list[str]
+    allowed_models: list[str] = field(default_factory=lambda: list(ALL_MODELS))
+    can_delegate_to: list[str] = field(default_factory=list)
+    max_turns: int = 20
+    max_tool_calls: int = 60
+    max_output_tokens: int = 4000
+    timeout_s: int = 900
+    max_cost_per_task_usd: Decimal | None = Decimal("2.00")
+
+
+AGENTS: list[AgentSeed] = [
+    AgentSeed(
+        key="cto",
+        name="CTO / Orchestrator",
+        role="Turns goals into milestones and tasks, assigns agents, tracks progress, "
+        "writes the daily standup.",
+        default_model=SONNET,
+        enabled=True,
+        allowed_tools=READ_ONLY,
+        can_delegate_to=[
+            "backend_dev",
+            "frontend_dev",
+            "reviewer",
+            "qa",
+            "architect",
+            "devops",
+            "security",
+            "researcher",
+            "docs_writer",
+            "data_analyst",
+            "data_scientist",
+        ],
+        max_turns=10,
+        max_output_tokens=8000,
+    ),
+    AgentSeed(
+        key="backend_dev",
+        name="Backend Developer",
+        role="Backend code in the task worktree.",
+        default_model=SONNET,
+        enabled=True,
+        allowed_tools=CODER,
+        can_delegate_to=["qa"],
+        max_turns=30,
+        max_tool_calls=80,
+    ),
+    AgentSeed(
+        key="frontend_dev",
+        name="Frontend Developer",
+        role="Frontend code in the task worktree.",
+        default_model=SONNET,
+        enabled=True,
+        allowed_tools=CODER,
+        can_delegate_to=["qa"],
+        max_turns=30,
+        max_tool_calls=80,
+    ),
+    AgentSeed(
+        key="reviewer",
+        name="Code Reviewer",
+        role="Reviews diffs against acceptance criteria.",
+        default_model=SONNET,
+        enabled=True,
+        allowed_tools=READ_ONLY,
+        can_delegate_to=["qa"],
+        max_turns=8,
+        max_tool_calls=20,
+        max_output_tokens=2000,
+        timeout_s=300,
+    ),
+    AgentSeed(
+        key="qa",
+        name="QA Tester",
+        role="Writes missing tests, Playwright e2e when needed.",
+        default_model=SONNET,
+        enabled=True,
+        allowed_tools=CODER,
+        max_turns=25,
+    ),
+    AgentSeed(
+        key="architect",
+        name="Architect",
+        role="Structure, data models and API contracts before coding.",
+        default_model=SONNET,
+        enabled=False,
+        allowed_tools=CODER,
+        can_delegate_to=["backend_dev", "frontend_dev"],
+        max_turns=15,
+    ),
+    AgentSeed(
+        key="devops",
+        name="DevOps",
+        role="Docker, CI and deploy configs.",
+        default_model=SONNET,
+        enabled=False,
+        allowed_tools=CODER,
+    ),
+    AgentSeed(
+        key="security",
+        name="Security Reviewer",
+        role="Auth, secrets and injection checks on tasks labeled `sensitive`.",
+        default_model=SONNET,
+        enabled=False,
+        allowed_tools=READ_ONLY,
+        max_turns=8,
+        max_tool_calls=25,
+        max_output_tokens=2000,
+        timeout_s=300,
+    ),
+    AgentSeed(
+        key="researcher",
+        name="Researcher",
+        role="Market, libraries, competitors.",
+        default_model=HAIKU,
+        enabled=False,
+        allowed_tools=[*READ_ONLY, *WEB],
+        max_turns=12,
+        max_output_tokens=3000,
+        max_cost_per_task_usd=Decimal("0.50"),
+    ),
+    AgentSeed(
+        key="docs_writer",
+        name="Docs Writer",
+        role="README, API docs, changelogs.",
+        default_model=HAIKU,
+        enabled=False,
+        allowed_tools=CODER,
+        max_turns=15,
+        max_cost_per_task_usd=Decimal("0.50"),
+    ),
+    AgentSeed(
+        key="data_analyst",
+        name="Data Analyst",
+        role="SQL and reports (read-only database role).",
+        default_model=SONNET,
+        enabled=False,
+        allowed_tools=READ_ONLY,
+        can_delegate_to=["data_scientist"],
+    ),
+    AgentSeed(
+        key="data_scientist",
+        name="Data Scientist",
+        role="Modeling and forecasts.",
+        default_model=SONNET,
+        enabled=False,
+        allowed_tools=CODER,
+    ),
+]
+
+# Global settings (key -> default value). Seeding only inserts missing keys.
+DEFAULT_SETTINGS: dict[str, object] = {
+    "workers": {
+        "paused": False,
+        "paused_reason": None,
+        "max_parallel_runs": 1,
+    },
+    "pipeline": {
+        "max_review_rounds": 2,
+        "max_check_attempts": 3,
+        "provider_retry_attempts": 3,
+        "provider_retry_backoff_s": [10, 60, 300],
+    },
+    "approvals": {
+        "approve_plan": True,
+        "approve_merge": True,
+        "cost_threshold_tokens": 150_000,
+    },
+    "context": {
+        "pack_token_cap": 6000,
+        "kb_top_k": 4,
+        "max_lessons_per_agent_project": 10,
+        "handoff_summary_max_words": 150,
+    },
+    "router": {
+        "helper_model": HAIKU,
+        "rules": [
+            {"name": "small/low-risk", "max_complexity": 2, "risk": ["low"], "model": HAIKU},
+            {"name": "normal", "max_complexity": 4, "risk": ["low", "medium"], "model": SONNET},
+            {
+                "name": "hard/high-risk",
+                "max_complexity": 5,
+                "risk": ["low", "medium", "high"],
+                "model": OPUS,
+            },
+        ],
+        "escalation": {"fails_before_escalate": 2, "chain": [HAIKU, SONNET, OPUS]},
+        "opus_over_budget_action": "approval",  # approval | sonnet
+    },
+    "budgets": {
+        # null => use the value from .env
+        "daily_token_budget": None,
+        "daily_opus_token_budget": None,
+    },
+    "standup": {"enabled": True, "time": "09:00"},
+    "health": {
+        "weights": {
+            "blocked": 10,
+            "failed": 15,
+            "overdue_milestone": 10,
+            "budget_burn": 20,
+            "review_rejection_rate": 15,
+        },
+    },
+    # Equivalent-cost pricing (USD per million tokens), editable in Settings.
+    # Left empty on purpose: the Claude Code CLI reports its own cost; fill in for the API.
+    "pricing": {},
+}
