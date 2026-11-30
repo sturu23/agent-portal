@@ -1,5 +1,6 @@
 """Application settings. Everything configurable lives in the repo-root .env file."""
 
+import os
 from functools import lru_cache
 from pathlib import Path
 
@@ -33,7 +34,9 @@ class Settings(BaseSettings):
     cors_origins: str = "http://127.0.0.1:3000,http://localhost:3000"
 
     # Paths (relative paths resolve against the repo root)
-    worktree_root: str = "./.worktrees"
+    # Empty = %LOCALAPPDATA%\AgentPortal\worktrees. Must NOT be inside a folder with a
+    # CLAUDE.md/AGENTS.md (e.g. this repo): Claude Code loads those from parent folders.
+    worktree_root: str = ""
     run_dir: str = "./.run"
 
     # Claude Code CLI
@@ -68,6 +71,12 @@ class Settings(BaseSettings):
     def resolve_path(self, value: str) -> Path:
         p = Path(value)
         return p if p.is_absolute() else (REPO_ROOT / p).resolve()
+
+    def worktree_root_path(self) -> Path:
+        if self.worktree_root.strip():
+            return self.resolve_path(self.worktree_root.strip())
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
+        return Path(base) / "AgentPortal" / "worktrees"
 
 
 @lru_cache

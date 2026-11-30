@@ -89,7 +89,7 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
     try:
         wt = await git_ops.ensure_worktree(
             project.repo_path,
-            settings.resolve_path(settings.worktree_root),
+            settings.worktree_root_path(),
             project.slug,
             task.id,
             slugify(task.title),

@@ -391,6 +391,32 @@ async def test_missing_cli_pauses_for_a_while(client, session, project_id, dev_i
     assert s["paused"] and "not found" in s["paused_reason"] and s["paused_until"]
 
 
+async def test_worktree_under_a_folder_with_claude_md_is_refused(
+    client, session, project_id, dev_id, monkeypatch, tmp_path
+):
+    """Claude Code loads CLAUDE.md from parent folders: never run agents under another project."""
+    outer = tmp_path / "some-project"
+    outer.mkdir()
+    (outer / "CLAUDE.md").write_text("other project's rules\n", encoding="utf-8")
+    monkeypatch.setattr(get_settings(), "worktree_root", str(outer / "worktrees"))
+    tid = await _task(client, project_id, dev_id)
+    p = FakeProvider()
+    await _tick(p)
+    assert p.requests == []
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and "CLAUDE.md" in task.blocked_reason
+
+
+def test_default_worktree_root_is_outside_the_repo(monkeypatch):
+    from app.config import REPO_ROOT, Settings
+
+    monkeypatch.setenv("LOCALAPPDATA", "C:\\Users\\x\\AppData\\Local")
+    s = Settings(worktree_root="")
+    assert s.worktree_root_path() == Path("C:\\Users\\x\\AppData\\Local\\AgentPortal\\worktrees")
+    assert REPO_ROOT not in s.worktree_root_path().parents
+    assert Settings.model_fields["worktree_root"].default == ""
+
+
 async def test_worker_status_and_run_detail_api(client, session, project_id, dev_id):
     tid = await _task(client, project_id, dev_id)
     await _tick(FakeProvider())

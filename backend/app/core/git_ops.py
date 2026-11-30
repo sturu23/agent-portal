@@ -73,6 +73,21 @@ class Worktree:
     base_branch: str
 
 
+INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+
+
+def foreign_instruction_files(root: Path) -> list[Path]:
+    """Agent instruction files in folders ABOVE the worktree root.
+
+    Claude Code loads CLAUDE.md (and AGENTS.md via a built-in plugin) from parent folders,
+    so an agent working under such a folder would get rules from another project.
+    """
+    found = []
+    for parent in root.resolve().parents:
+        found += [parent / n for n in INSTRUCTION_FILES if (parent / n).is_file()]
+    return found
+
+
 def task_branch(task_id: int, slug: str) -> str:
     return f"task/{task_id}-{slug[:40].strip('-') or 'task'}"
 
@@ -86,6 +101,12 @@ async def ensure_worktree(
     path = await asyncio.to_thread((root / project_slug / f"task-{task_id}").resolve)
     if root not in path.parents:
         raise RepoError(f"worktree path escapes WORKTREE_ROOT: {path}")
+    foreign = await asyncio.to_thread(foreign_instruction_files, root)
+    if foreign:
+        raise RepoError(
+            f"WORKTREE_ROOT ({root}) is inside a folder with {foreign[0]}; agents would load it. "
+            "Set WORKTREE_ROOT in .env to a folder outside any project (or leave it empty)."
+        )
 
     if path.exists():
         code, current, _ = await _git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
