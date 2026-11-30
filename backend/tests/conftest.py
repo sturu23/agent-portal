@@ -26,6 +26,32 @@ from app.seed.runner import seed
 BACKEND = Path(__file__).resolve().parents[1]
 
 
+class FakePubSub:
+    def __init__(self) -> None:
+        import asyncio
+
+        self.channels: set[str] = set()
+        self.queue: asyncio.Queue[dict] = asyncio.Queue()
+        self.closed = False
+
+    async def subscribe(self, *channels: str) -> None:
+        self.channels.update(channels)
+
+    async def unsubscribe(self, *channels: str) -> None:
+        self.channels.difference_update(channels)
+
+    async def get_message(self, ignore_subscribe_messages: bool = True, timeout: float = 0):  # noqa: ASYNC109 — mirrors redis-py
+        import asyncio
+
+        try:
+            return await asyncio.wait_for(self.queue.get(), timeout)
+        except TimeoutError:
+            return None
+
+    async def aclose(self) -> None:
+        self.closed = True
+
+
 class FakeRedis:
     def __init__(self) -> None:
         self.published: list[tuple[str, str]] = []
@@ -66,7 +92,15 @@ class FakeRedis:
         if self.fail:
             raise ConnectionError("redis down")
         self.published.append((channel, message))
+        for sub in getattr(self, "_subs", []):
+            if channel in sub.channels:
+                sub.queue.put_nowait({"type": "message", "channel": channel, "data": message})
         return 1
+
+    def pubsub(self) -> "FakePubSub":
+        sub = FakePubSub()
+        self.__dict__.setdefault("_subs", []).append(sub)
+        return sub
 
     async def ping(self) -> bool:
         if self.fail:

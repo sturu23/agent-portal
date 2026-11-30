@@ -1,12 +1,14 @@
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Header, Query
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
+from app.core.event_stream import event_stream
 from app.db.models import Event
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -24,6 +26,26 @@ class EventOut(BaseModel):
     task_id: int | None
     run_id: int | None
     data: dict[str, Any]
+
+
+@router.get(
+    "/stream",
+    response_class=StreamingResponse,
+    responses={200: {"content": {"text/event-stream": {}}}},
+)
+async def stream_events(
+    after_id: int | None = Query(default=None, description="Replay events after this id"),
+    last_event_id: str | None = Header(default=None),
+) -> StreamingResponse:
+    """Live activity feed (Server-Sent Events). Reconnects resume from Last-Event-ID."""
+    start = after_id
+    if last_event_id and last_event_id.isdigit():
+        start = int(last_event_id)
+    return StreamingResponse(
+        event_stream(start),
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+    )
 
 
 @router.get("", response_model=list[EventOut])
