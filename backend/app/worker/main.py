@@ -7,6 +7,7 @@ unfinished runs are recovered from the DB (lease expiry).
 """
 
 import asyncio
+import contextlib
 import logging
 import signal
 
@@ -25,10 +26,9 @@ async def main() -> None:
     )
     stop = asyncio.Event()
     for sig in (signal.SIGINT, signal.SIGTERM):
-        try:
+        # Not supported on Windows: there we rely on KeyboardInterrupt / process kill.
+        with contextlib.suppress(NotImplementedError):
             asyncio.get_running_loop().add_signal_handler(sig, stop.set)
-        except NotImplementedError:  # Windows: rely on KeyboardInterrupt / process kill
-            pass
 
     async with get_engine().connect() as conn:
         await conn.execute(text("SELECT 1"))
@@ -45,7 +45,5 @@ async def main() -> None:
 
 
 if __name__ == "__main__":
-    try:
+    with contextlib.suppress(KeyboardInterrupt):
         asyncio.run(main())
-    except KeyboardInterrupt:
-        pass
