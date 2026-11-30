@@ -1,0 +1,338 @@
+"""ClaudeCodeProvider: runs `claude -p` (headless) in the task worktree (spec 4).
+
+Flags verified against the installed CLI (2.1.332, `claude --help`) and a smoke test
+(fixtures in tests/fixtures/claude_cli):
+- `-p --output-format stream-json --verbose`: one JSON object per line.
+- prompt on stdin (no Windows command-line length limit).
+- `--system-prompt` (replace) or `--append-system-prompt` (+ `--exclude-dynamic-system-prompt-
+  sections`); replace used ~38% fewer input tokens in the smoke test.
+- `--max-turns` (hidden from help, works: result subtype `error_max_turns`).
+- `--max-budget-usd` works on a subscription (list-price equivalent; checked after each model
+  call, so a run can overshoot by one call): result subtype `error_max_budget_usd`.
+- `--json-schema`: validated result in `result.structured_output`.
+- `--tools` (available) + `--allowedTools` (auto-approved) + `--permission-prompts none`
+  (anything else is denied, never waits for input).
+- `--no-session-persistence`, `--setting-sources project`, `--strict-mcp-config`,
+  `--disable-slash-commands`: fresh, isolated session per run.
+- Do NOT use `--bare`: it skips OAuth, so the subscription login is not used.
+Token counts come from `result.modelUsage` (top-level `usage` can be all zeros).
+Max tool calls and the timeout have no CLI flag: the watchdog here enforces them.
+"""
+
+import json
+import os
+import re
+import time
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import PureWindowsPath
+from typing import Any
+
+from app.core.proc import EOF, StreamProc
+from app.core.providers.base import (
+    KNOWLEDGE_NOTES_MAX_WORDS,
+    OnStep,
+    Outcome,
+    RateLimit,
+    RunRequest,
+    RunResult,
+    ShouldCancel,
+    Step,
+    Usage,
+)
+from app.db.enums import ProviderKind, StepType
+
+INPUT_EXCERPT = 500
+OUTPUT_EXCERPT = 1000
+# Tools that are part of the protocol, not work (not counted as tool calls).
+PROTOCOL_TOOLS = frozenset({"StructuredOutput"})
+USAGE_LIMIT_RE = re.compile(r"usage limit|limit reached|out of (credits|usage)", re.I)
+CANCEL_POLL_S = 1.0
+
+
+def build_args(req: RunRequest, claude_bin: list[str]) -> list[str]:
+    tools = ",".join(req.tools)
+    args = [
+        *claude_bin,
+        "-p",
+        "--output-format", "stream-json",
+        "--verbose",
+        "--model", req.model,
+        "--max-turns", str(req.max_turns),
+        "--no-session-persistence",
+        "--setting-sources", "project",
+        "--strict-mcp-config",
+        "--disable-slash-commands",
+        "--tools", tools,
+        "--allowedTools", tools,
+        "--permission-prompts", "none",
+        "--json-schema", json.dumps(req.result_schema, separators=(",", ":")),
+    ]  # fmt: skip
+    if req.system_prompt_mode == "append":
+        args += [
+            "--append-system-prompt",
+            req.system_prompt,
+            "--exclude-dynamic-system-prompt-sections",
+        ]
+    else:
+        args += ["--system-prompt", req.system_prompt]
+    if req.max_budget_usd is not None and req.max_budget_usd > 0:
+        args += ["--max-budget-usd", f"{req.max_budget_usd:.4f}"]
+    return args
+
+
+def _excerpt(value: Any, limit: int) -> str:
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return text if len(text) <= limit else text[: limit - 1] + "…"
+
+
+def _ts(epoch: Any) -> datetime | None:
+    try:
+        return datetime.fromtimestamp(float(epoch), UTC)
+    except (TypeError, ValueError, OSError):
+        return None
+
+
+def _pct(window: dict[str, Any] | None) -> float | None:
+    if not window or window.get("utilization") is None:
+        return None
+    return round(float(window["utilization"]) * 100, 1)
+
+
+def parse_rate_limit(info: dict[str, Any]) -> RateLimit:
+    windows = info.get("unifiedWindows") or {}
+    five, seven = windows.get("five_hour"), windows.get("seven_day")
+    return RateLimit(
+        status=str(info.get("status") or "unknown"),
+        limit_type=info.get("rateLimitType"),
+        resets_at=_ts(info.get("resetsAt")),
+        five_hour_pct=_pct(five),
+        five_hour_resets_at=_ts((five or {}).get("resetsAt")),
+        seven_day_pct=_pct(seven),
+        seven_day_resets_at=_ts((seven or {}).get("resetsAt")),
+    )
+
+
+def normalize_path(path: str, cwd: str) -> str:
+    """Make a path relative to the run's cwd (agents often report absolute paths)."""
+    p, base = PureWindowsPath(path), PureWindowsPath(cwd)
+    try:
+        return p.relative_to(base).as_posix()
+    except ValueError:
+        return p.as_posix() if not p.is_absolute() else path
+
+
+def trim_words(text: str, max_words: int) -> str:
+    words = text.split()
+    return text.strip() if len(words) <= max_words else " ".join(words[:max_words]) + " …"
+
+
+def normalize_result(result: dict[str, Any], cwd: str) -> dict[str, Any]:
+    out = dict(result)
+    out["files_changed"] = [normalize_path(str(f), cwd) for f in result.get("files_changed") or []]
+    out["knowledge_notes"] = trim_words(
+        str(result.get("knowledge_notes") or ""), KNOWLEDGE_NOTES_MAX_WORDS
+    )
+    return out
+
+
+class StreamParser:
+    """Turns stream-json lines into trace steps and a final RunResult."""
+
+    def __init__(self, cwd: str) -> None:
+        self.cwd = cwd
+        self.tool_calls = 0
+        self.session_id: str | None = None
+        self.rate_limit: RateLimit | None = None
+        self.final: dict[str, Any] | None = None
+
+    def feed(self, line: str) -> list[Step]:
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            return []
+        if not isinstance(obj, dict):
+            return []
+        kind = obj.get("type")
+        if kind == "system" and obj.get("subtype") == "init":
+            self.session_id = obj.get("session_id")
+            return [
+                Step(
+                    StepType.SYSTEM,
+                    input_excerpt=_excerpt(
+                        {"model": obj.get("model"), "tools": obj.get("tools")}, INPUT_EXCERPT
+                    ),
+                )
+            ]
+        if kind == "rate_limit_event":
+            self.rate_limit = parse_rate_limit(obj.get("rate_limit_info") or {})
+            return []
+        if kind == "assistant":
+            return self._assistant(obj)
+        if kind == "user":
+            return self._tool_results(obj)
+        if kind == "result":
+            self.final = obj
+        return []
+
+    def _assistant(self, obj: dict[str, Any]) -> list[Step]:
+        steps = []
+        for block in (obj.get("message") or {}).get("content") or []:
+            if not isinstance(block, dict):
+                continue
+            if block.get("type") == "text" and block.get("text", "").strip():
+                steps.append(
+                    Step(StepType.TEXT, output_excerpt=_excerpt(block["text"], OUTPUT_EXCERPT))
+                )
+            elif block.get("type") == "tool_use":
+                name = block.get("name")
+                if name not in PROTOCOL_TOOLS:
+                    self.tool_calls += 1
+                steps.append(
+                    Step(
+                        StepType.TOOL_USE,
+                        tool_name=name,
+                        input_excerpt=_excerpt(block.get("input"), INPUT_EXCERPT),
+                    )
+                )
+        return steps
+
+    def _tool_results(self, obj: dict[str, Any]) -> list[Step]:
+        steps = []
+        content = (obj.get("message") or {}).get("content")
+        for block in content if isinstance(content, list) else []:
+            if not isinstance(block, dict) or block.get("type") != "tool_result":
+                continue
+            body = block.get("content")
+            if isinstance(body, list):
+                body = "\n".join(
+                    b.get("text", "")
+                    for b in body
+                    if isinstance(b, dict) and b.get("type") == "text"
+                )
+            prefix = "ERROR: " if block.get("is_error") else ""
+            steps.append(
+                Step(
+                    StepType.TOOL_RESULT,
+                    output_excerpt=_excerpt(prefix + str(body or ""), OUTPUT_EXCERPT),
+                )
+            )
+        return steps
+
+    def usage(self) -> Usage:
+        u = Usage()
+        for m in ((self.final or {}).get("modelUsage") or {}).values():
+            u.input += int(m.get("inputTokens") or 0)
+            u.output += int(m.get("outputTokens") or 0)
+            u.cache_read += int(m.get("cacheReadInputTokens") or 0)
+            u.cache_write += int(m.get("cacheCreationInputTokens") or 0)
+        return u
+
+    def finish(self, exit_code: int | None, stderr: str = "") -> RunResult:
+        """Build the result once the stream has ended (no kill involved)."""
+        f = self.final
+        base = RunResult(
+            outcome=Outcome.PROVIDER_ERROR,
+            usage=self.usage(),
+            tool_calls=self.tool_calls,
+            session_id=self.session_id,
+            rate_limit=self.rate_limit,
+        )
+        if f is None:
+            base.error = f"CLI exited ({exit_code}) without a result: {stderr[-500:]}".strip()
+            return base
+        base.cost_usd = Decimal(str(f.get("total_cost_usd") or 0))
+        base.num_turns = int(f.get("num_turns") or 0)
+        base.duration_ms = f.get("duration_ms")
+        subtype = f.get("subtype")
+        errors = "; ".join(str(e) for e in f.get("errors") or []) or str(f.get("result") or "")
+
+        if subtype == "error_max_turns":
+            base.outcome, base.error = Outcome.LIMIT, errors or "max turns reached"
+            return base
+        if subtype == "error_max_budget_usd":
+            base.outcome, base.error = Outcome.LIMIT, errors or "cost budget reached"
+            return base
+        if f.get("is_error") or subtype != "success":
+            limited = (self.rate_limit is not None and self.rate_limit.status == "rejected") or (
+                f.get("api_error_status") == 429 or USAGE_LIMIT_RE.search(errors or "")
+            )
+            base.outcome = Outcome.USAGE_LIMITED if limited else Outcome.PROVIDER_ERROR
+            base.error = errors or f"CLI error ({subtype})"
+            return base
+
+        result = f.get("structured_output")
+        if not isinstance(result, dict):
+            try:
+                result = json.loads(f.get("result") or "")
+            except (TypeError, json.JSONDecodeError):
+                result = None
+        if not isinstance(result, dict):
+            base.outcome, base.error = Outcome.FAILED, "agent returned no structured result"
+            return base
+        base.result = normalize_result(result, self.cwd)
+        status = result.get("status")
+        if status == "done":
+            base.outcome = Outcome.SUCCEEDED
+        elif status == "blocked":
+            base.outcome, base.error = Outcome.AGENT_BLOCKED, str(result.get("summary") or "")
+        else:
+            base.outcome = Outcome.FAILED
+            base.error = f"agent reported '{status}': {result.get('summary') or ''}".strip()
+        return base
+
+
+class ClaudeCodeProvider:
+    kind = ProviderKind.CLAUDE_CODE
+
+    def __init__(self, claude_bin: list[str]) -> None:
+        """`claude_bin`: the command prefix, e.g. [r"C:\\...\\claude.exe"] (tests use a fake)."""
+        self.claude_bin = claude_bin
+
+    async def run(self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel) -> RunResult:
+        env = {**os.environ, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(req.max_output_tokens)}
+        proc = StreamProc(
+            build_args(req, self.claude_bin), cwd=req.cwd, stdin_text=req.prompt, env=env
+        )
+        parser = StreamParser(str(req.cwd))
+        started = time.monotonic()
+        stopped: tuple[Outcome, str] | None = None
+        try:
+            await proc.start()
+        except OSError as e:
+            return RunResult(outcome=Outcome.PROVIDER_ERROR, error=f"cannot start CLI: {e}")
+
+        last_cancel_check = 0.0
+        try:
+            while True:
+                line = await proc.next_line(wait_s=CANCEL_POLL_S)
+                if line is EOF:
+                    break
+                if isinstance(line, str):
+                    for step in parser.feed(line):
+                        await on_step(step)
+                elapsed = time.monotonic() - started
+                if elapsed > req.timeout_s:
+                    stopped = (Outcome.TIMEOUT, f"timed out after {req.timeout_s}s")
+                elif parser.tool_calls > req.max_tool_calls:
+                    stopped = (Outcome.LIMIT, f"max tool calls ({req.max_tool_calls}) exceeded")
+                elif elapsed - last_cancel_check >= CANCEL_POLL_S:
+                    last_cancel_check = elapsed
+                    if await should_cancel():
+                        stopped = (Outcome.CANCELLED, "cancelled")
+                if stopped:
+                    proc.kill_tree()
+                    break
+        finally:
+            if stopped is None and proc.proc is not None and proc.proc.poll() is None:
+                # Leaving early because of an exception: never leave the CLI running.
+                proc.kill_tree()
+        code = await proc.wait()
+
+        result = parser.finish(code, proc.stderr_tail)
+        if stopped is not None:
+            result.outcome, result.error = stopped
+            result.result = None
+        if result.duration_ms is None:
+            result.duration_ms = int((time.monotonic() - started) * 1000)
+        return result
