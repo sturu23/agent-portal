@@ -1,0 +1,88 @@
+from enum import StrEnum
+
+
+class ProjectStatus(StrEnum):
+    ACTIVE = "active"
+    PAUSED = "paused"
+    ARCHIVED = "archived"
+
+
+class MilestoneStatus(StrEnum):
+    PLANNED = "planned"
+    ACTIVE = "active"
+    DONE = "done"
+
+
+class TaskStatus(StrEnum):
+    BACKLOG = "backlog"
+    READY = "ready"
+    IN_PROGRESS = "in_progress"
+    CHECKS = "checks"
+    REVIEW = "review"
+    AWAITING_APPROVAL = "awaiting_approval"
+    DONE = "done"
+    BLOCKED = "blocked"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+
+
+class Risk(StrEnum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class RunKind(StrEnum):
+    DEV = "dev"
+    REVIEW = "review"
+    SECURITY = "security"
+    QA = "qa"
+    PLAN = "plan"
+    HELPER = "helper"
+
+
+class RunStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    TIMEOUT = "timeout"
+
+
+class StepType(StrEnum):
+    TEXT = "text"
+    TOOL_USE = "tool_use"
+    TOOL_RESULT = "tool_result"
+    SYSTEM = "system"
+
+
+class ApprovalKind(StrEnum):
+    PLAN = "plan"
+    MERGE = "merge"
+    COST = "cost"
+    OPUS = "opus"
+    BLOCKED = "blocked"
+
+
+class ApprovalStatus(StrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+
+
+class ProviderKind(StrEnum):
+    CLAUDE_CODE = "claude_code"
+    API = "api"
+
+
+class AccountStatus(StrEnum):
+    UNKNOWN = "unknown"
+    OK = "ok"
+    NOT_INSTALLED = "not_installed"
+    NOT_LOGGED_IN = "not_logged_in"
+    LIMITED = "limited"
+    ERROR = "error"
+
+
+MODELS = ("claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5")
