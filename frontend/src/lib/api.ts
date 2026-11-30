@@ -1,0 +1,108 @@
+import type { components } from "./api-types";
+
+type Schemas = components["schemas"];
+export type Project = Schemas["ProjectOut"];
+export type ProjectCreate = Schemas["ProjectCreate"];
+export type ProjectUpdate = Schemas["ProjectUpdate"];
+export type Agent = Schemas["AgentOut"];
+export type AgentCreate = Schemas["AgentCreate"];
+export type AgentUpdate = Schemas["AgentUpdate"];
+export type Account = Schemas["AccountOut"];
+export type ClaudeCodeStatus = Schemas["ClaudeCodeStatusOut"];
+export type PortalEvent = Schemas["EventOut"];
+export type SettingsMap = Record<string, unknown>;
+
+export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
+
+export const MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"] as const;
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+function errorMessage(body: unknown, fallback: string): string {
+  if (body && typeof body === "object" && "detail" in body) {
+    const detail = (body as { detail: unknown }).detail;
+    if (typeof detail === "string") return detail;
+    if (Array.isArray(detail)) {
+      return detail
+        .map((d: { loc?: unknown[]; msg?: string }) => {
+          const field = d.loc?.filter((x) => x !== "body").join(".");
+          return field ? `${field}: ${d.msg}` : d.msg;
+        })
+        .join("; ");
+    }
+  }
+  return fallback;
+}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}`, {
+      ...init,
+      headers: { "Content-Type": "application/json", ...init?.headers },
+    });
+  } catch {
+    throw new ApiError(0, `API not reachable at ${API_URL}. Is the backend running?`);
+  }
+  if (res.status === 204) return undefined as T;
+  const body = await res.json().catch(() => null);
+  if (!res.ok) throw new ApiError(res.status, errorMessage(body, `${res.status} ${res.statusText}`));
+  return body as T;
+}
+
+const json = (method: string, body: unknown): RequestInit => ({
+  method,
+  body: JSON.stringify(body),
+});
+
+export const api = {
+  health: () => request<Record<string, string>>("/health"),
+  projects: {
+    list: () => request<Project[]>("/api/projects"),
+    get: (id: number) => request<Project>(`/api/projects/${id}`),
+    create: (body: ProjectCreate) => request<Project>("/api/projects", json("POST", body)),
+    update: (id: number, body: ProjectUpdate) =>
+      request<Project>(`/api/projects/${id}`, json("PATCH", body)),
+    remove: (id: number) => request<void>(`/api/projects/${id}`, { method: "DELETE" }),
+  },
+  agents: {
+    list: () => request<Agent[]>("/api/agents"),
+    get: (id: number) => request<Agent>(`/api/agents/${id}`),
+    create: (body: AgentCreate) => request<Agent>("/api/agents", json("POST", body)),
+    update: (id: number, body: AgentUpdate) =>
+      request<Agent>(`/api/agents/${id}`, json("PATCH", body)),
+    resetPrompt: (id: number) =>
+      request<Agent>(`/api/agents/${id}/reset-prompt`, { method: "POST" }),
+    remove: (id: number) => request<void>(`/api/agents/${id}`, { method: "DELETE" }),
+  },
+  settings: {
+    all: () => request<SettingsMap>("/api/settings"),
+    put: (key: string, value: unknown) =>
+      request<SettingsMap>(`/api/settings/${key}`, json("PUT", value)),
+    budgets: () =>
+      request<{ daily_token_budget: number; daily_opus_token_budget: number }>(
+        "/api/settings/effective-budgets",
+      ),
+  },
+  accounts: {
+    list: () => request<Account[]>("/api/accounts"),
+    claudeCode: (refresh = false) =>
+      request<ClaudeCodeStatus>(`/api/accounts/claude-code${refresh ? "?refresh=true" : ""}`),
+    apiKey: () => request<{ configured: boolean }>("/api/accounts/api-key"),
+  },
+  events: {
+    list: (params: { project_id?: number; limit?: number } = {}) => {
+      const q = new URLSearchParams();
+      if (params.project_id) q.set("project_id", String(params.project_id));
+      q.set("limit", String(params.limit ?? 100));
+      return request<PortalEvent[]>(`/api/events?${q}`);
+    },
+  },
+};

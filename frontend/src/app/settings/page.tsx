@@ -1,0 +1,101 @@
+"use client";
+
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { toast } from "sonner";
+
+import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Textarea } from "@/components/ui/textarea";
+import { api } from "@/lib/api";
+
+const DESCRIPTIONS: Record<string, string> = {
+  workers: "Pause switch and parallel runs.",
+  pipeline: "Review rounds, check-fix attempts and provider retries.",
+  approvals: "Approval gates and the token threshold that requires approval before a run.",
+  context: "Context pack size limits and memory settings.",
+  router: "Model routing rules, escalation chain and Opus over-budget behaviour.",
+  budgets: "Daily token budgets. null = use the value from .env.",
+  standup: "Daily CTO standup report.",
+  health: "Weights for the project health score.",
+  pricing: "Equivalent-cost pricing per model (USD per million tokens).",
+};
+
+const ORDER = Object.keys(DESCRIPTIONS);
+
+function SettingCard({ k, value }: { k: string; value: unknown }) {
+  const qc = useQueryClient();
+  const original = JSON.stringify(value, null, 2);
+  const [text, setText] = useState(original);
+  let parseError: string | null = null;
+  try {
+    JSON.parse(text);
+  } catch (e) {
+    parseError = (e as Error).message;
+  }
+  const save = useMutation({
+    mutationFn: () => api.settings.put(k, JSON.parse(text)),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["settings"] });
+      qc.invalidateQueries({ queryKey: ["budgets"] });
+      toast.success(`Saved '${k}'`);
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  const dirty = text !== original;
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="font-mono text-sm">{k}</CardTitle>
+        <p className="text-xs text-muted-foreground">{DESCRIPTIONS[k]}</p>
+      </CardHeader>
+      <CardContent className="space-y-2">
+        <Textarea
+          rows={Math.min(16, Math.max(4, text.split("\n").length))}
+          className="font-mono text-xs"
+          spellCheck={false}
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+        />
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-xs text-destructive">{parseError}</span>
+          <div className="flex gap-2">
+            {dirty && (
+              <Button size="sm" variant="ghost" onClick={() => setText(original)}>
+                Revert
+              </Button>
+            )}
+            <Button size="sm" disabled={!dirty || !!parseError || save.isPending} onClick={() => save.mutate()}>
+              Save
+            </Button>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function SettingsPage() {
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings.all });
+  const keys = settings.data
+    ? [...ORDER.filter((k) => k in settings.data), ...Object.keys(settings.data).filter((k) => !ORDER.includes(k))]
+    : [];
+
+  return (
+    <>
+      <PageHeader
+        title="Settings"
+        description="Global settings stored in the database. Hosts, ports, paths and secrets live in .env."
+      />
+      {settings.isPending && <LoadingRows rows={4} />}
+      {settings.isError && <ErrorBox error={settings.error} />}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {keys.map((k) => (
+          <SettingCard key={`${k}:${JSON.stringify(settings.data?.[k])}`} k={k} value={settings.data?.[k]} />
+        ))}
+      </div>
+    </>
+  );
+}
