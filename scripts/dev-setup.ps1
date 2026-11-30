@@ -29,8 +29,8 @@ if ($py) { Write-Ok "Python 3.12" } else { Write-Bad "Python 3.12 (https://www.p
 
 if (Get-Command node -ErrorAction SilentlyContinue) {
     $nv = (& node --version).TrimStart("v")
-    if ([int]($nv.Split(".")[0]) -ge 20) { Write-Ok "Node $nv" } else { Write-Bad "Node >= 20 (found $nv)"; $missing++ }
-} else { Write-Bad "Node.js >= 20 (https://nodejs.org)"; $missing++ }
+    if ([version]$nv -ge [version]"20.9.0") { Write-Ok "Node $nv" } else { Write-Bad "Node >= 20.9 (found $nv)"; $missing++ }
+} else { Write-Bad "Node.js >= 20.9 (https://nodejs.org)"; $missing++ }
 
 if (Get-Command git -ErrorAction SilentlyContinue) { Write-Ok "git" } else { Write-Bad "git"; $missing++ }
 

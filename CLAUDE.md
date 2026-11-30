@@ -24,3 +24,9 @@ Local single-user "AI software agency". See README.md for architecture and setup
 - Start / stop: `.\scripts\portal.ps1 start|stop|status`
 - Backend tests: `cd backend; .\.venv\Scripts\python -m pytest`
 - Lint: `cd backend; .\.venv\Scripts\ruff check .`
+
+## Gotchas
+- Next.js 16: read `frontend/node_modules/next/dist/docs/` before using unfamiliar APIs.
+  `cacheComponents` is on: client hooks like `useParams`/`usePathname` must sit under `<Suspense>`.
+- shadcn/ui here uses Base UI (not Radix): use `render={<Link/>}` + `nativeButton={false}`, not `asChild`.
+- Shell out via `app.core.proc.run_cmd` (thread-based); asyncio subprocesses fail on some Windows loops.
