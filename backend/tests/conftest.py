@@ -40,7 +40,27 @@ class FakeRedis:
         return self.kv.get(key)
 
     async def delete(self, *keys: str) -> int:
-        return sum(self.kv.pop(k, None) is not None for k in keys)
+        return sum(
+            (self.kv.pop(k, None) is not None) or (self.zsets.pop(k, None) is not None)
+            for k in keys
+        )
+
+    @property
+    def zsets(self) -> dict[str, dict[str, float]]:
+        if not hasattr(self, "_zsets"):
+            self._zsets: dict[str, dict[str, float]] = {}
+        return self._zsets
+
+    async def zadd(self, key: str, mapping: dict[str, float]) -> int:
+        self.zsets.setdefault(key, {}).update(mapping)
+        return len(mapping)
+
+    async def zpopmin(self, key: str, count: int = 1) -> list[tuple[str, float]]:
+        z = self.zsets.get(key, {})
+        out = sorted(z.items(), key=lambda kv: kv[1])[:count]
+        for member, _ in out:
+            del z[member]
+        return out
 
     async def publish(self, channel: str, message: str) -> int:
         if self.fail:

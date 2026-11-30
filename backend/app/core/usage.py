@@ -1,0 +1,84 @@
+"""Token budgets and subscription usage (spec 4, 9.9).
+
+- Daily token cap: all tokens of all runs since local midnight (input incl. cache + output).
+- Claude Pro usage: the CLI reports 5-hour / 7-day utilization on every run; the worker
+  pauses when it reaches the `usage_limits` thresholds and resumes after the reset.
+"""
+
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.providers.base import RateLimit
+from app.db.enums import AccountStatus, ProviderKind
+from app.db.models import Account, Run
+
+RUN_TOKENS = Run.input_tokens + Run.output_tokens + Run.cache_read_tokens + Run.cache_write_tokens
+
+
+def local_day_start(now: datetime | None = None) -> datetime:
+    local = (now or datetime.now(UTC)).astimezone()
+    return local.replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+def next_local_midnight(now: datetime | None = None) -> datetime:
+    return local_day_start(now) + timedelta(days=1)
+
+
+async def tokens_used_today(session: AsyncSession, project_id: int | None = None) -> int:
+    q = select(func.coalesce(func.sum(RUN_TOKENS), 0)).where(Run.created_at >= local_day_start())
+    if project_id is not None:
+        q = q.where(Run.project_id == project_id)
+    return int(await session.scalar(q) or 0)
+
+
+async def task_cost_spent(session: AsyncSession, task_id: int) -> Decimal:
+    q = select(func.coalesce(func.sum(Run.cost_usd), 0)).where(Run.task_id == task_id)
+    return Decimal(await session.scalar(q) or 0)
+
+
+async def claude_account(session: AsyncSession) -> Account | None:
+    return await session.scalar(
+        select(Account).where(Account.provider == ProviderKind.CLAUDE_CODE).order_by(Account.id)
+    )
+
+
+def _iso(d: datetime | None) -> str | None:
+    return d.isoformat() if d else None
+
+
+async def record_rate_limit(session: AsyncSession, rl: RateLimit) -> None:
+    """Store the latest usage on the Claude Code account (shown on Accounts / worker status)."""
+    account = await claude_account(session)
+    if account is None:
+        return
+    account.meta = {
+        **(account.meta or {}),
+        "usage": {
+            "status": rl.status,
+            "five_hour_pct": rl.five_hour_pct,
+            "five_hour_resets_at": _iso(rl.five_hour_resets_at),
+            "seven_day_pct": rl.seven_day_pct,
+            "seven_day_resets_at": _iso(rl.seven_day_resets_at),
+            "checked_at": datetime.now(UTC).isoformat(),
+        },
+    }
+    if rl.status == "rejected":
+        account.status = AccountStatus.LIMITED
+        account.limit_reset_at = rl.resets_at or datetime.now(UTC) + timedelta(hours=1)
+
+
+def usage_pause(rl: RateLimit, limits: dict[str, Any]) -> tuple[str, datetime] | None:
+    """(reason, resume_at) if usage is at or above a threshold, else None."""
+    checks = [
+        ("7-day", rl.seven_day_pct, limits.get("pause_at_seven_day_pct"), rl.seven_day_resets_at),
+        ("5-hour", rl.five_hour_pct, limits.get("pause_at_five_hour_pct"), rl.five_hour_resets_at),
+    ]
+    for name, pct, threshold, resets_at in checks:
+        if pct is not None and threshold is not None and pct >= float(threshold):
+            until = resets_at or datetime.now(UTC) + timedelta(hours=1)
+            return f"Claude {name} usage {pct:g}% ≥ {threshold}%", until
+    return None

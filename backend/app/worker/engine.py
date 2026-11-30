@@ -1,0 +1,150 @@
+"""Worker scheduler: one tick = recover, check pause/budget, start ready runs.
+
+All state is in Postgres: a hard stop is safe. On start, runs left `running` by a previous
+worker are failed and their tasks go back to `ready` (single worker per machine). While
+running, runs whose lease expired (worker hung) are recovered the same way.
+"""
+
+import asyncio
+import logging
+from collections.abc import Callable
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config import get_settings
+from app.core import control, queue, usage
+from app.core import tasks as task_core
+from app.core.events import commit, emit
+from app.core.providers.base import Provider
+from app.core.settings_store import effective_budgets, get_setting
+from app.db.enums import RunStatus, TaskStatus
+from app.db.models import Run, Task
+from app.worker import runner
+
+log = logging.getLogger("worker")
+PROVIDER_RECHECK = timedelta(minutes=5)
+
+
+class ProviderUnavailable(RuntimeError):
+    pass
+
+
+async def recover_runs(
+    session: AsyncSession, *, all_running: bool, skip_run_ids: frozenset[int] = frozenset()
+) -> list[int]:
+    """Fail orphaned runs and put their tasks back to ready."""
+    now = datetime.now(UTC)
+    q = select(Run).where(Run.status.in_([RunStatus.RUNNING, RunStatus.QUEUED]))
+    if not all_running:
+        q = q.where(Run.lease_until < now)
+    recovered = []
+    for run in (await session.scalars(q.with_for_update(skip_locked=True))).all():
+        if run.id in skip_run_ids:
+            continue
+        run.status, run.error = RunStatus.FAILED, "worker stopped during the run"
+        run.finished_at, run.lease_until = now, None
+        await control.clear_cancel(run.id)
+        task = await session.get(Task, run.task_id) if run.task_id else None
+        if task is not None and TaskStatus(task.status) == TaskStatus.IN_PROGRESS:
+            task_core.change_status(
+                session, task, TaskStatus.READY, actor="system", reason="recovered after restart"
+            )
+        emit(
+            session,
+            "run.recovered",
+            actor="system",
+            project_id=run.project_id,
+            task_id=run.task_id,
+            run_id=run.id,
+            message=f"Run #{run.id} was interrupted (worker stopped); task re-queued",
+        )
+        recovered.append(run.id)
+    if recovered:
+        await commit(session)
+    return recovered
+
+
+class Worker:
+    def __init__(
+        self,
+        provider_factory: Callable[[], Provider],
+        sm: async_sessionmaker[AsyncSession],
+    ) -> None:
+        self.provider_factory = provider_factory
+        self.sm = sm
+        self.running: dict[int, asyncio.Task[None]] = {}  # task_id -> asyncio task
+        self.active_run_ids: set[int] = set()
+
+    async def startup(self) -> list[int]:
+        async with self.sm() as s:
+            return await recover_runs(s, all_running=True)
+
+    async def _slots(self, s: AsyncSession) -> int:
+        w = await get_setting(s, "workers")
+        cap = min(int(w.get("max_parallel_runs") or 1), get_settings().claude_max_parallel_runs)
+        return max(cap, 1) - len(self.running)
+
+    async def _paused(self, s: AsyncSession) -> bool:
+        w = await get_setting(s, "workers")
+        if not w.get("paused"):
+            return False
+        until = w.get("paused_until")
+        if until and datetime.now(UTC) >= datetime.fromisoformat(until):
+            await control.resume_workers(s, actor="system", note="pause window ended")
+            await commit(s)
+            return False
+        return True
+
+    async def tick(self) -> list[asyncio.Task[None]]:
+        """Start as many ready runs as there are free slots. Returns the started tasks."""
+        async with self.sm() as s:
+            await recover_runs(s, all_running=False, skip_run_ids=frozenset(self.active_run_ids))
+            if await self._paused(s):
+                return []
+            slots = await self._slots(s)
+            if slots <= 0:
+                return []
+            cap = (await effective_budgets(s))["daily_token_budget"]
+            used = await usage.tokens_used_today(s)
+            if used >= cap:
+                await control.auto_pause(
+                    s,
+                    f"daily token cap reached ({used:,}/{cap:,})",
+                    until=usage.next_local_midnight(),
+                )
+                await commit(s)
+                return []
+            if await queue.rebuild(s) == 0:
+                return []
+            try:
+                provider = self.provider_factory()
+            except ProviderUnavailable as e:
+                await control.auto_pause(s, str(e), until=datetime.now(UTC) + PROVIDER_RECHECK)
+                await commit(s)
+                return []
+
+        started = []
+        while slots > 0 and (task_id := await queue.pop()) is not None:
+            if task_id in self.running:
+                continue
+            t = asyncio.create_task(self._execute(provider, task_id))
+            self.running[task_id] = t
+            started.append(t)
+            slots -= 1
+        return started
+
+    async def _execute(self, provider: Provider, task_id: int) -> None:
+        try:
+            await runner.execute(self.sm, provider, task_id, self.active_run_ids)
+        except Exception:
+            log.exception("run of task %s crashed", task_id)
+        finally:
+            self.running.pop(task_id, None)
+
+    async def shutdown(self) -> None:
+        """Cancel in-flight runs: providers kill their CLI processes; recovery re-queues."""
+        for t in list(self.running.values()):
+            t.cancel()
+        await asyncio.gather(*self.running.values(), return_exceptions=True)

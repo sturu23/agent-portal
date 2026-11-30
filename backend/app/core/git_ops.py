@@ -1,4 +1,4 @@
-"""Git helpers. Phase 1: repo validation. Worktrees/branches/merges arrive in Phase 3."""
+"""Git helpers: repo validation and task worktrees. Merge/removal arrive in Phase 3."""
 
 import asyncio
 import shutil
@@ -58,3 +58,73 @@ async def validate_repo(path: str) -> RepoInfo:
 async def branch_exists(repo: str, branch: str) -> bool:
     code, _, _ = await _git(Path(repo), "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}")
     return code == 0
+
+
+# --- Task worktrees (Phase 2: create/reuse + commit; merge and removal in Phase 3) ---------
+
+AGENT_IDENTITY = ("-c", "user.name=Agent Portal", "-c", "user.email=agent-portal@localhost")
+DIFF_MAX_CHARS = 200_000
+
+
+@dataclass(frozen=True)
+class Worktree:
+    path: Path
+    branch: str
+    base_branch: str
+
+
+def task_branch(task_id: int, slug: str) -> str:
+    return f"task/{task_id}-{slug[:40].strip('-') or 'task'}"
+
+
+async def ensure_worktree(
+    repo: str, root: Path, project_slug: str, task_id: int, slug: str, base_branch: str
+) -> Worktree:
+    """Create (or reuse) the task's worktree on branch task/<id>-<slug>. Never touches main."""
+    branch = task_branch(task_id, slug)
+    root = await asyncio.to_thread(root.resolve)
+    path = await asyncio.to_thread((root / project_slug / f"task-{task_id}").resolve)
+    if root not in path.parents:
+        raise RepoError(f"worktree path escapes WORKTREE_ROOT: {path}")
+
+    if path.exists():
+        code, current, _ = await _git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
+        if code == 0 and current == branch:
+            return Worktree(path, branch, base_branch)
+        raise RepoError(f"{path} exists but is not the worktree of {branch}")
+
+    await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+    if await branch_exists(repo, branch):
+        args = ("worktree", "add", str(path), branch)
+    else:
+        args = ("worktree", "add", "-b", branch, str(path), base_branch)
+    code, _, err = await _git(Path(repo), *args, limit_s=60)
+    if code != 0:
+        raise RepoError(f"git worktree add failed: {err[:500]}")
+    return Worktree(path, branch, base_branch)
+
+
+async def commit_all(wt: Worktree, message: str) -> str | None:
+    """Commit every change in the worktree to its task branch. Returns the sha, or None."""
+    code, current, _ = await _git(wt.path, "symbolic-ref", "--quiet", "--short", "HEAD")
+    if code != 0 or current != wt.branch:
+        raise RepoError(f"refusing to commit: worktree is on '{current}', not '{wt.branch}'")
+    await _git(wt.path, "add", "-A", limit_s=60)
+    code, _, _ = await _git(wt.path, "diff", "--cached", "--quiet")
+    if code == 0:
+        return None  # nothing to commit
+    code, _, err = await _git(wt.path, *AGENT_IDENTITY, "commit", "-q", "-m", message, limit_s=60)
+    if code != 0:
+        raise RepoError(f"git commit failed: {err[:500]}")
+    _, sha, _ = await _git(wt.path, "rev-parse", "HEAD")
+    return sha
+
+
+async def branch_diff(wt: Worktree) -> tuple[str, list[str]]:
+    """Diff of the task branch against its base (what a merge would bring in)."""
+    rng = f"{wt.base_branch}...HEAD"
+    _, names, _ = await _git(wt.path, "diff", "--name-only", rng, limit_s=60)
+    _, diff, _ = await _git(wt.path, "diff", rng, limit_s=60)
+    if len(diff) > DIFF_MAX_CHARS:
+        diff = diff[:DIFF_MAX_CHARS] + "\n… (diff truncated)"
+    return diff, [n for n in names.splitlines() if n]

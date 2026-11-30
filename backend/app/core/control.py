@@ -71,6 +71,15 @@ async def pause_workers(
     )
 
 
+async def auto_pause(session: AsyncSession, reason: str, *, until: datetime) -> bool:
+    """System pause with automatic resume. Never overrides a manual pause (no `until`)."""
+    w = await get_setting(session, "workers")
+    if w.get("paused") and not w.get("paused_until"):
+        return False
+    await pause_workers(session, reason, until=until, actor="system")
+    return True
+
+
 async def resume_workers(session: AsyncSession, *, actor: str = "user", note: str = "") -> None:
     w = await get_setting(session, "workers")
     w.update(paused=False, paused_reason=None, paused_until=None)

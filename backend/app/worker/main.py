@@ -1,9 +1,8 @@
 """Worker process entry point: `python -m app.worker.main`.
 
-Phase 1 stub: verifies DB connectivity, then idles with a heartbeat so start/stop
-scripts can manage it. The scheduler, queue and providers arrive in Phase 2.
-All worker state lives in Postgres, so a hard stop is always safe: on the next start
-unfinished runs are recovered from the DB (lease expiry).
+Pulls ready tasks from the Redis queue (rebuilt from Postgres each tick) and runs them with
+the Claude Code CLI. All state lives in Postgres, so a hard stop is always safe: on the next
+start, interrupted runs are failed and their tasks re-queued.
 """
 
 import asyncio
@@ -14,10 +13,21 @@ import signal
 from sqlalchemy import text
 
 from app.config import get_settings
-from app.db.session import dispose_engine, get_engine
+from app.core.providers.claude_code import ClaudeCodeProvider
+from app.core.providers.cli_status import find_claude
+from app.core.redis import close_redis
+from app.db.session import dispose_engine, get_engine, get_sessionmaker
+from app.worker.engine import ProviderUnavailable, Worker
 
 log = logging.getLogger("worker")
-HEARTBEAT_S = 30
+POLL_S = 2.0
+
+
+def claude_provider() -> ClaudeCodeProvider:
+    path = find_claude(get_settings().claude_bin or None)
+    if path is None:
+        raise ProviderUnavailable("Claude Code CLI not found (set CLAUDE_BIN or add it to PATH)")
+    return ClaudeCodeProvider([path])
 
 
 async def main() -> None:
@@ -32,14 +42,20 @@ async def main() -> None:
 
     async with get_engine().connect() as conn:
         await conn.execute(text("SELECT 1"))
-    log.info("worker started (Phase 1 stub: no task execution yet)")
+    worker = Worker(claude_provider, get_sessionmaker())
+    recovered = await worker.startup()
+    log.info("worker started%s", f" (recovered runs {recovered})" if recovered else "")
     try:
         while not stop.is_set():
             try:
-                await asyncio.wait_for(stop.wait(), timeout=HEARTBEAT_S)
-            except TimeoutError:
-                log.debug("heartbeat")
+                await worker.tick()
+            except Exception:
+                log.exception("tick failed")
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=POLL_S)
     finally:
+        await worker.shutdown()
+        await close_redis()
         await dispose_engine()
         log.info("worker stopped")
 
