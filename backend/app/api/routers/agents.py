@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.api.errors import bad_request, conflict, not_found
+from app.core.events import commit, emit
 from app.db.models import Agent, AgentDelegation
 from app.schemas.agents import AgentCreate, AgentOut, AgentUpdate
 from app.seed.data import SEED_PROMPT_VERSION
@@ -55,7 +56,7 @@ async def _set_delegates(session: AsyncSession, agent: Agent, keys: list[str]) -
 
 
 async def _reload(session: AsyncSession, agent: Agent) -> AgentOut:
-    await session.commit()
+    await commit(session)
     await session.refresh(agent)
     return await _out(session, agent)
 
@@ -79,6 +80,13 @@ async def create_agent(body: AgentCreate, session: AsyncSession = Depends(get_se
     session.add(agent)
     await session.flush()
     await _set_delegates(session, agent, body.can_delegate_to)
+    emit(
+        session,
+        "agent.created",
+        actor="user",
+        message=f"Agent '{agent.name}' created",
+        data={"agent_id": agent.id, "key": agent.key},
+    )
     return await _reload(session, agent)
 
 
@@ -104,13 +112,38 @@ async def update_agent(
         agent.prompt_customized = True
 
     nullable = {"max_cost_per_task_usd"}
+    changed = []
     for field, value in data.items():
         if value is None and field not in nullable:
             continue
+        if getattr(agent, field) != value:
+            changed.append(field)
         setattr(agent, field, value)
 
     if delegates is not None:
+        before = (await delegate_keys(session, [agent.id]))[agent.id]
         await _set_delegates(session, agent, delegates)
+        if sorted(before) != sorted(set(delegates)):
+            changed.append("can_delegate_to")
+
+    meta = {"agent_id": agent.id, "key": agent.key, "fields": changed}
+    if changed == ["enabled"]:
+        state = "enabled" if agent.enabled else "disabled"
+        emit(
+            session,
+            f"agent.{state}",
+            actor="user",
+            message=f"Agent '{agent.name}' {state}",
+            data=meta,
+        )
+    elif changed:
+        emit(
+            session,
+            "agent.updated",
+            actor="user",
+            message=f"Agent '{agent.name}' updated: {', '.join(changed)}",
+            data=meta,
+        )
     return await _reload(session, agent)
 
 
@@ -123,6 +156,13 @@ async def reset_prompt(agent_id: int, session: AsyncSession = Depends(get_sessio
     agent.system_prompt = load_prompt(agent.key)
     agent.prompt_version = SEED_PROMPT_VERSION
     agent.prompt_customized = False
+    emit(
+        session,
+        "agent.prompt_reset",
+        actor="user",
+        message=f"Agent '{agent.name}' prompt reset to default",
+        data={"agent_id": agent.id, "key": agent.key},
+    )
     return await _reload(session, agent)
 
 
@@ -131,6 +171,13 @@ async def delete_agent(agent_id: int, session: AsyncSession = Depends(get_sessio
     agent = await _get(session, agent_id)
     if agent.is_seed:
         raise conflict("seed agents cannot be deleted; disable them instead")
+    emit(
+        session,
+        "agent.deleted",
+        actor="user",
+        message=f"Agent '{agent.name}' deleted",
+        data={"agent_id": agent.id, "key": agent.key},
+    )
     await session.delete(agent)
-    await session.commit()
+    await commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

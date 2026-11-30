@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.api.errors import bad_request, not_found
 from app.config import get_settings
+from app.core.events import commit, emit
 from app.db.models import Setting
 from app.seed.data import DEFAULT_SETTINGS
 
@@ -47,5 +48,12 @@ async def put_setting(
         session.add(row)
     else:
         row.value = value
-    await session.commit()
+    emit(
+        session,
+        "setting.updated",
+        actor="user",
+        message=f"Setting '{key}' updated",
+        data={"key": key},
+    )
+    await commit(session)
     return {key: row.value}

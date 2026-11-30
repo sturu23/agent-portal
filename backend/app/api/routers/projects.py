@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.api.errors import bad_request, conflict, not_found
+from app.core.events import commit, emit
 from app.core.git_ops import RepoError, branch_exists, validate_repo
 from app.db.models import Project
 from app.schemas.projects import ProjectCreate, ProjectOut, ProjectUpdate, slugify
@@ -72,7 +73,15 @@ async def create_project(
         config=body.config,
     )
     session.add(project)
-    await session.commit()
+    await session.flush()
+    emit(
+        session,
+        "project.created",
+        actor="user",
+        project_id=project.id,
+        message=f"Project '{project.name}' created",
+    )
+    await commit(session)
     await session.refresh(project)
     return project
 
@@ -96,11 +105,23 @@ async def update_project(
         )
         data["repo_path"], data["default_branch"] = repo_path, branch
 
+    changed = []
     for field, value in data.items():
         if value is None and field in {"name", "description", "goals", "status", "config"}:
             continue  # explicit null on a non-nullable field = no change
+        if getattr(project, field) != value:
+            changed.append(field)
         setattr(project, field, value)
-    await session.commit()
+    if changed:
+        emit(
+            session,
+            "project.updated",
+            actor="user",
+            project_id=project.id,
+            message=f"Project '{project.name}' updated: {', '.join(changed)}",
+            data={"fields": changed},
+        )
+    await commit(session)
     await session.refresh(project)
     return project
 
@@ -108,6 +129,13 @@ async def update_project(
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(project_id: int, session: AsyncSession = Depends(get_session)) -> Response:
     project = await _get(session, project_id)
+    emit(
+        session,
+        "project.deleted",
+        actor="user",
+        message=f"Project '{project.name}' deleted",
+        data={"project_id": project.id, "slug": project.slug},
+    )
     await session.delete(project)
-    await session.commit()
+    await commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
