@@ -116,13 +116,8 @@ class Agent(TimestampMixin, Base):
     # Seed prompt version last applied; seeding never overwrites user-edited prompts.
     prompt_version: Mapped[int] = mapped_column(Integer, default=0)
     prompt_customized: Mapped[bool] = mapped_column(Boolean, default=False)
-
-    delegates: Mapped[list["Agent"]] = relationship(
-        secondary="agent_delegations",
-        primaryjoin="Agent.id == AgentDelegation.agent_id",
-        secondaryjoin="Agent.id == AgentDelegation.delegate_id",
-        lazy="selectin",
-    )
+    # Delegation edges live in agent_delegations; query them explicitly
+    # (see app.api.routers.agents.delegate_keys) — no lazy self-referential relationship.
 
 
 class Task(TimestampMixin, Base):

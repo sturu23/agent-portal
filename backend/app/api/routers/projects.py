@@ -1,0 +1,113 @@
+from fastapi import APIRouter, Depends, Response, status
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_session
+from app.api.errors import bad_request, conflict, not_found
+from app.core.git_ops import RepoError, branch_exists, validate_repo
+from app.db.models import Project
+from app.schemas.projects import ProjectCreate, ProjectOut, ProjectUpdate, slugify
+
+router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+async def _get(session: AsyncSession, project_id: int) -> Project:
+    project = await session.get(Project, project_id)
+    if project is None:
+        raise not_found("project")
+    return project
+
+
+async def _unique_slug(session: AsyncSession, base: str, exclude_id: int | None = None) -> str:
+    taken = set(
+        (await session.scalars(select(Project.slug).where(Project.slug.like(f"{base}%")))).all()
+    )
+    if exclude_id is not None:
+        own = await session.scalar(select(Project.slug).where(Project.id == exclude_id))
+        taken.discard(own)
+    slug, n = base, 2
+    while slug in taken:
+        slug = f"{base[:95]}-{n}"
+        n += 1
+    return slug
+
+
+async def _check_repo(path: str, branch: str | None) -> tuple[str, str]:
+    try:
+        info = await validate_repo(path)
+    except RepoError as e:
+        raise bad_request(str(e)) from None
+    branch = branch or info.current_branch or "main"
+    if not await branch_exists(info.path, branch):
+        raise bad_request(f"branch '{branch}' does not exist in {info.path}")
+    return info.path, branch
+
+
+@router.get("", response_model=list[ProjectOut])
+async def list_projects(session: AsyncSession = Depends(get_session)) -> list[Project]:
+    return list((await session.scalars(select(Project).order_by(Project.name))).all())
+
+
+@router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
+async def create_project(
+    body: ProjectCreate, session: AsyncSession = Depends(get_session)
+) -> Project:
+    repo_path, branch = await _check_repo(body.repo_path, body.default_branch)
+    if body.slug:
+        if await session.scalar(select(Project.id).where(Project.slug == body.slug)):
+            raise conflict(f"slug '{body.slug}' is already used")
+        slug = body.slug
+    else:
+        slug = await _unique_slug(session, slugify(body.name))
+
+    project = Project(
+        name=body.name,
+        slug=slug,
+        description=body.description,
+        goals=body.goals,
+        repo_path=repo_path,
+        default_branch=branch,
+        daily_token_budget=body.daily_token_budget,
+        cost_budget_usd=body.cost_budget_usd,
+        config=body.config,
+    )
+    session.add(project)
+    await session.commit()
+    await session.refresh(project)
+    return project
+
+
+@router.get("/{project_id}", response_model=ProjectOut)
+async def get_project(project_id: int, session: AsyncSession = Depends(get_session)) -> Project:
+    return await _get(session, project_id)
+
+
+@router.patch("/{project_id}", response_model=ProjectOut)
+async def update_project(
+    project_id: int, body: ProjectUpdate, session: AsyncSession = Depends(get_session)
+) -> Project:
+    project = await _get(session, project_id)
+    data = body.model_dump(exclude_unset=True)
+
+    if "repo_path" in data or "default_branch" in data:
+        repo_path, branch = await _check_repo(
+            data.get("repo_path") or project.repo_path,
+            data.get("default_branch") or project.default_branch,
+        )
+        data["repo_path"], data["default_branch"] = repo_path, branch
+
+    for field, value in data.items():
+        if value is None and field in {"name", "description", "goals", "status", "config"}:
+            continue  # explicit null on a non-nullable field = no change
+        setattr(project, field, value)
+    await session.commit()
+    await session.refresh(project)
+    return project
+
+
+@router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_project(project_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+    project = await _get(session, project_id)
+    await session.delete(project)
+    await session.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
