@@ -58,6 +58,8 @@ class Project(TimestampMixin, Base):
     cost_budget_usd: Mapped[Decimal | None] = mapped_column(Numeric(12, 4))
     # approval gates, check commands, cost threshold, ...
     config: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
+    # Soft delete: projects are never removed, so their events/history stay linked.
+    deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     milestones: Mapped[list["Milestone"]] = relationship(
         back_populates="project", cascade="all, delete-orphan", passive_deletes=True
@@ -266,7 +268,8 @@ class Event(Base):
     ts: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), index=True
     )
-    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="SET NULL"))
+    # RESTRICT: a project with history can't be hard-deleted (projects are soft-deleted).
+    project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="RESTRICT"))
     task_id: Mapped[int | None] = mapped_column(
         ForeignKey("tasks.id", ondelete="SET NULL"), index=True
     )

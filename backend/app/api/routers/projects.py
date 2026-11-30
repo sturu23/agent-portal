@@ -1,3 +1,5 @@
+from datetime import UTC, datetime
+
 from fastapi import APIRouter, Depends, Response, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -13,8 +15,9 @@ router = APIRouter(prefix="/projects", tags=["projects"])
 
 
 async def _get(session: AsyncSession, project_id: int) -> Project:
+    """A live project; soft-deleted projects are treated as not found."""
     project = await session.get(Project, project_id)
-    if project is None:
+    if project is None or project.deleted_at is not None:
         raise not_found("project")
     return project
 
@@ -46,7 +49,8 @@ async def _check_repo(path: str, branch: str | None) -> tuple[str, str]:
 
 @router.get("", response_model=list[ProjectOut])
 async def list_projects(session: AsyncSession = Depends(get_session)) -> list[Project]:
-    return list((await session.scalars(select(Project).order_by(Project.name))).all())
+    query = select(Project).where(Project.deleted_at.is_(None)).order_by(Project.name)
+    return list((await session.scalars(query)).all())
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
@@ -128,14 +132,16 @@ async def update_project(
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)
 async def delete_project(project_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+    """Soft delete: the row (and its slug) is kept so event history stays linked."""
     project = await _get(session, project_id)
+    project.deleted_at = datetime.now(UTC)
     emit(
         session,
         "project.deleted",
         actor="user",
+        project_id=project.id,
         message=f"Project '{project.name}' deleted",
-        data={"project_id": project.id, "slug": project.slug},
+        data={"slug": project.slug},
     )
-    await session.delete(project)
     await commit(session)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
