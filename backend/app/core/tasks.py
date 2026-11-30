@@ -1,0 +1,271 @@
+"""Task lifecycle shared by the API and the worker.
+
+Every status change goes through `change_status` (transition table + event). Callers commit.
+"""
+
+import re
+from collections.abc import Iterable
+from datetime import UTC, datetime
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core import dag
+from app.core.errors import Conflict, Invalid, NotFound
+from app.core.events import emit
+from app.core.statuses import ACTIVE, assert_transition
+from app.db.enums import MODELS, TaskStatus
+from app.db.models import Agent, Project, Task
+
+S = TaskStatus
+# Statuses the user may set directly (others are reached through run/cancel or the worker).
+USER_TARGETS = frozenset({S.BACKLOG, S.CANCELLED})
+
+
+def normalize_title(title: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", title.lower()).strip()
+
+
+def _label(task: Task) -> str:
+    return f"Task #{task.id} '{task.title}'"
+
+
+def change_status(
+    session: AsyncSession,
+    task: Task,
+    target: TaskStatus,
+    *,
+    actor: str,
+    reason: str | None = None,
+    data: dict[str, Any] | None = None,
+) -> None:
+    current = TaskStatus(task.status)
+    if current == target:
+        return
+    assert_transition(current, target)
+    now = datetime.now(UTC)
+    task.status = target
+    if target == S.IN_PROGRESS and task.started_at is None:
+        task.started_at = now
+    if target in (S.DONE, S.FAILED, S.CANCELLED):
+        task.completed_at = now
+    task.blocked_reason = reason if target in (S.BLOCKED, S.FAILED) else None
+    emit(
+        session,
+        "task.status",
+        actor=actor,
+        project_id=task.project_id,
+        task_id=task.id,
+        message=f"{_label(task)}: {current} → {target}" + (f" ({reason})" if reason else ""),
+        data={"from": current.value, "to": target.value, "reason": reason, **(data or {})},
+    )
+
+
+async def get_task(session: AsyncSession, task_id: int, *, lock: bool = False) -> Task:
+    q = (
+        select(Task)
+        .join(Project, Project.id == Task.project_id)
+        .where(Task.id == task_id, Project.deleted_at.is_(None))
+    )
+    if lock:
+        q = q.with_for_update(of=Task)
+    task = await session.scalar(q)
+    if task is None:
+        raise NotFound("task")
+    return task
+
+
+async def _check_agent_and_model(
+    session: AsyncSession, agent_id: int | None, model_override: str | None
+) -> Agent | None:
+    agent = None
+    if agent_id is not None:
+        agent = await session.get(Agent, agent_id)
+        if agent is None:
+            raise NotFound("agent")
+        if not agent.enabled:
+            raise Invalid(f"agent '{agent.name}' is disabled")
+    if model_override is not None:
+        if model_override not in MODELS:
+            raise Invalid(f"unknown model '{model_override}'")
+        if agent is not None and model_override not in agent.allowed_models:
+            raise Invalid(f"model '{model_override}' is not allowed for agent '{agent.name}'")
+    return agent
+
+
+async def find_duplicate(
+    session: AsyncSession, project_id: int, title: str, exclude_id: int | None = None
+) -> int | None:
+    """Spec 9.6: an open or done task with the same normalized title (cancelled ignored)."""
+    rows = await session.execute(
+        select(Task.id, Task.title).where(Task.project_id == project_id, Task.status != S.CANCELLED)
+    )
+    key = normalize_title(title)
+    for tid, t in rows.all():
+        if tid != exclude_id and normalize_title(t) == key:
+            return tid
+    return None
+
+
+async def create_task(
+    session: AsyncSession,
+    *,
+    project_id: int,
+    title: str,
+    description: str = "",
+    acceptance_criteria: Iterable[str] = (),
+    assigned_agent_id: int | None = None,
+    priority: int = 3,
+    labels: Iterable[str] = (),
+    model_override: str | None = None,
+    depends_on: Iterable[int] = (),
+    run: bool = False,
+    allow_duplicate: bool = False,
+    actor: str = "user",
+) -> Task:
+    project = await session.get(Project, project_id)
+    if project is None or project.deleted_at is not None:
+        raise NotFound("project")
+    await _check_agent_and_model(session, assigned_agent_id, model_override)
+    if not allow_duplicate:
+        dup = await find_duplicate(session, project_id, title)
+        if dup is not None:
+            raise Conflict(f"a similar task already exists (#{dup})", existing_id=dup)
+
+    task = Task(
+        project_id=project_id,
+        title=title,
+        description=description,
+        acceptance_criteria=list(acceptance_criteria),
+        assigned_agent_id=assigned_agent_id,
+        priority=priority,
+        labels=list(labels),
+        model_override=model_override,
+        status=S.BACKLOG,
+        created_by=actor,
+    )
+    session.add(task)
+    await session.flush()
+    deps = await dag.set_dependencies(session, task, depends_on)
+    emit(
+        session,
+        "task.created",
+        actor=actor,
+        project_id=project_id,
+        task_id=task.id,
+        message=f"{_label(task)} created",
+        data={"depends_on": deps, "assigned_agent_id": assigned_agent_id},
+    )
+    if run:
+        await schedule_task(session, task, actor=actor)
+    return task
+
+
+EDITABLE = (
+    "title",
+    "description",
+    "acceptance_criteria",
+    "assigned_agent_id",
+    "priority",
+    "labels",
+    "model_override",
+)
+
+
+async def update_task(
+    session: AsyncSession, task: Task, data: dict[str, Any], *, actor: str = "user"
+) -> list[str]:
+    """Edit a task that is not running. Returns the changed field names."""
+    if TaskStatus(task.status) in ACTIVE:
+        raise Invalid("cannot edit a task while it is running")
+    if "assigned_agent_id" in data or "model_override" in data:
+        await _check_agent_and_model(
+            session,
+            data.get("assigned_agent_id", task.assigned_agent_id),
+            data.get("model_override", task.model_override),
+        )
+    if "title" in data and data["title"] != task.title:
+        dup = await find_duplicate(session, task.project_id, data["title"], exclude_id=task.id)
+        if dup is not None:
+            raise Conflict(f"a similar task already exists (#{dup})", existing_id=dup)
+
+    changed = []
+    for field in EDITABLE:
+        if field in data and getattr(task, field) != data[field]:
+            setattr(task, field, data[field])
+            changed.append(field)
+    if "depends_on" in data:
+        before = await dag.dependency_ids(session, task.id)
+        after = await dag.set_dependencies(session, task, data["depends_on"])
+        if before != after:
+            changed.append("depends_on")
+    if changed:
+        emit(
+            session,
+            "task.updated",
+            actor=actor,
+            project_id=task.project_id,
+            task_id=task.id,
+            message=f"{_label(task)} updated: {', '.join(changed)}",
+            data={"fields": changed},
+        )
+    return changed
+
+
+async def schedule_task(session: AsyncSession, task: Task, *, actor: str = "user") -> None:
+    """'Run': mark the task to start as soon as its dependencies are done.
+
+    Also re-opens failed/blocked tasks (resetting provider retries).
+    """
+    if task.assigned_agent_id is None:
+        raise Invalid("assign an agent before running the task")
+    await _check_agent_and_model(session, task.assigned_agent_id, task.model_override)
+    status = TaskStatus(task.status)
+    if status not in (S.BACKLOG, S.READY, S.FAILED, S.BLOCKED):
+        raise Invalid(f"a task in status '{status}' cannot be run")
+
+    task.scheduled = True
+    task.retry_at = None
+    if status in (S.FAILED, S.BLOCKED):
+        task.provider_retries = 0
+    if status == S.READY:
+        return
+    if await dag.dependencies_done(session, task.id):
+        change_status(session, task, S.READY, actor=actor)
+    else:
+        if status != S.BACKLOG:
+            change_status(session, task, S.BACKLOG, actor=actor)
+        emit(
+            session,
+            "task.scheduled",
+            actor=actor,
+            project_id=task.project_id,
+            task_id=task.id,
+            message=f"{_label(task)} will run when its dependencies are done",
+        )
+
+
+def user_transition(session: AsyncSession, task: Task, target: TaskStatus) -> None:
+    """Direct status changes allowed from the UI: back to backlog, or cancel (not while running)."""
+    if target not in USER_TARGETS:
+        raise Invalid(f"status '{target}' can't be set directly; use run or cancel")
+    if TaskStatus(task.status) in ACTIVE:
+        raise Invalid("the task is running; cancel its run first")
+    task.scheduled = False
+    task.retry_at = None
+    change_status(session, task, target, actor="user")
+
+
+async def promote_dependents(session: AsyncSession, task_id: int) -> list[Task]:
+    """After `task_id` is done: scheduled dependents whose deps are all done become ready."""
+    promoted = []
+    for t in await dag.dependents(session, task_id):
+        if (
+            t.scheduled
+            and TaskStatus(t.status) == S.BACKLOG
+            and await dag.dependencies_done(session, t.id)
+        ):
+            change_status(session, t, S.READY, actor="system", reason=f"dependency #{task_id} done")
+            promoted.append(t)
+    return promoted

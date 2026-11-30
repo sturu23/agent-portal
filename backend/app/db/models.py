@@ -160,6 +160,11 @@ class Task(TimestampMixin, Base):
     fail_count_by_model: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
     last_error_hash: Mapped[str | None] = mapped_column(String(64))
     blocked_reason: Mapped[str | None] = mapped_column(Text)
+    # Run as soon as all dependencies are done (set by "Run" or, in Phase 3, plan approval).
+    scheduled: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    # Provider-error retries (not agent mistakes); the task waits until retry_at.
+    provider_retries: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     estimated_tokens: Mapped[int | None] = mapped_column(Integer)
     created_by: Mapped[str] = mapped_column(String(64), default="user")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -30,6 +30,17 @@ class FakeRedis:
     def __init__(self) -> None:
         self.published: list[tuple[str, str]] = []
         self.fail = False
+        self.kv: dict[str, str] = {}
+
+    async def set(self, key: str, value: str, ex: int | None = None) -> bool:
+        self.kv[key] = value
+        return True
+
+    async def get(self, key: str) -> str | None:
+        return self.kv.get(key)
+
+    async def delete(self, *keys: str) -> int:
+        return sum(self.kv.pop(k, None) is not None for k in keys)
 
     async def publish(self, channel: str, message: str) -> int:
         if self.fail:
