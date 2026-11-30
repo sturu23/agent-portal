@@ -5,6 +5,8 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
+from app.core.proc import run_cmd
+
 
 class RepoError(ValueError):
     pass
@@ -21,24 +23,10 @@ def git_available() -> bool:
 
 
 async def _git(cwd: Path, *args: str, limit_s: float = 15) -> tuple[int, str, str]:
-    proc = await asyncio.create_subprocess_exec(
-        "git",
-        *args,
-        cwd=str(cwd),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
-    try:
-        async with asyncio.timeout(limit_s):
-            out, err = await proc.communicate()
-    except TimeoutError:
-        proc.kill()
-        raise RepoError(f"git {' '.join(args)} timed out") from None
-    return (
-        proc.returncode or 0,
-        out.decode(errors="replace").strip(),
-        err.decode(errors="replace").strip(),
-    )
+    r = await run_cmd(["git", *args], cwd=cwd, limit_s=limit_s)
+    if r.timed_out:
+        raise RepoError(f"git {' '.join(args)} timed out")
+    return r.code, r.out, r.err
 
 
 def _check_dir(path: str) -> Path:
