@@ -61,12 +61,17 @@ async def execute(
     async with sm() as session:
         task = await session.get(Task, task_id)
         status = S(task.status) if task else None
+        merge_ok = bool(task and task.merge_approved_at)
     if status == S.READY:
         await runner.execute(sm, provider, task_id, active_run_ids)
     elif status == S.CHECKS:
         await run_checks(sm, task_id)
     elif status == S.REVIEW:
         await run_review(sm, provider, task_id, active_run_ids)
+    elif status == S.AWAITING_APPROVAL and merge_ok:
+        from app.worker import merger  # merger imports this module
+
+        await merger.merge(sm, task_id)
 
 
 # --- shared --------------------------------------------------------------------------------

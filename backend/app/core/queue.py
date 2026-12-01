@@ -33,8 +33,8 @@ def score(priority: int, task_id: int, status: TaskStatus = TaskStatus.READY) ->
 async def eligible_tasks(session: AsyncSession) -> list[tuple[int, int, TaskStatus]]:
     """(task_id, priority, status) of tasks whose next stage the worker may start now.
 
-    ready: developer run (agent enabled) · checks · review.
-    Tasks waiting for retry_at are skipped.
+    ready: developer run (agent enabled) · checks · review · awaiting_approval once I
+    approved the merge. Tasks waiting for retry_at are skipped.
     """
     now = datetime.now(UTC)
     q = (
@@ -48,6 +48,10 @@ async def eligible_tasks(session: AsyncSession) -> list[tuple[int, int, TaskStat
             or_(
                 and_(Task.status == TaskStatus.READY, Agent.enabled.is_(True)),
                 Task.status.in_([TaskStatus.CHECKS, TaskStatus.REVIEW]),
+                and_(
+                    Task.status == TaskStatus.AWAITING_APPROVAL,
+                    Task.merge_approved_at.is_not(None),
+                ),
             ),
         )
     )

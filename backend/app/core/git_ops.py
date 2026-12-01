@@ -150,14 +150,30 @@ async def ensure_worktree(
     return Worktree(path, branch, base_branch)
 
 
+def _has_markers(path: Path) -> bool:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return False
+    return any(line.startswith(("<<<<<<< ", ">>>>>>> ")) for line in text.splitlines())
+
+
 async def commit_all(wt: Worktree, message: str) -> str | None:
     """Commit every change in the worktree to its task branch. Returns the sha, or None."""
     code, current, _ = await _git(wt.path, "symbolic-ref", "--quiet", "--short", "HEAD")
     if code != 0 or current != wt.branch:
         raise RepoError(f"refusing to commit: worktree is on '{current}', not '{wt.branch}'")
+    # A merge of main left for the developer (conflicts): it must be concluded, even when
+    # the resolution equals the branch version, and only without conflict markers.
+    merging = await rev_parse(wt.path, "MERGE_HEAD") is not None
+    if merging:
+        _, names, _ = await _git(wt.path, "diff", "--name-only", "--diff-filter=U")
+        unresolved = [n for n in names.splitlines() if n and _has_markers(wt.path / n)]
+        if unresolved:
+            raise RepoError(f"unresolved conflict markers in: {', '.join(unresolved)}")
     await _git(wt.path, "add", "-A", "--", ".", *NEVER_COMMIT, limit_s=60)
     code, _, _ = await _git(wt.path, "diff", "--cached", "--quiet")
-    if code == 0:
+    if code == 0 and not merging:
         return None  # nothing to commit
     code, _, err = await _git(wt.path, *AGENT_IDENTITY, "commit", "-q", "-m", message, limit_s=60)
     if code != 0:
@@ -203,3 +219,83 @@ async def remove_worktree(repo: str, path: Path, *, delete_branch: str | None = 
 async def rev_parse(cwd: Path, ref: str) -> str | None:
     code, sha, _ = await _git(cwd, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
     return sha if code == 0 and sha else None
+
+
+# --- Merge (after my approval): rebase onto main, then fast-forward main -------------------
+
+
+@dataclass(frozen=True)
+class MergeResult:
+    kind: str  # merged | needs_checks | conflict | main_dirty | error
+    sha: str | None = None
+    files: tuple[str, ...] = ()
+    message: str = ""
+
+
+async def main_checkout(repo: str, branch: str) -> Path | None:
+    """The worktree (usually my repo folder) that has `branch` checked out, if any."""
+    _, out, _ = await _git(Path(repo), "worktree", "list", "--porcelain")
+    path: str | None = None
+    for line in out.splitlines():
+        if line.startswith("worktree "):
+            path = line[len("worktree ") :]
+        elif line == f"branch refs/heads/{branch}" and path:
+            return Path(path)
+    return None
+
+
+async def _dirty(path: Path) -> bool:
+    _, out, _ = await _git(path, "status", "--porcelain", "--untracked-files=no")
+    return bool(out.strip())
+
+
+async def integrate(wt: Worktree, repo: str, checked_on: str | None) -> MergeResult:
+    """Bring the task branch onto the base branch: rebase, then fast-forward.
+
+    - Branch behind base: rebase it (linear history). Conflicts: abort the rebase and start
+      a plain merge of base into the branch, leaving conflict markers for the developer.
+    - Base moved since checks passed on `checked_on`: return needs_checks (re-run first).
+    - Fast-forward base: in the checkout that has it (refused if it has uncommitted changes),
+      else by updating the ref (compare-and-swap).
+    """
+    base = wt.base_branch
+    base_sha = await rev_parse(wt.path, base)
+    if base_sha is None:
+        return MergeResult("error", message=f"base branch '{base}' not found")
+    _, merge_base, _ = await _git(wt.path, "merge-base", "HEAD", base)
+    if merge_base != base_sha:
+        code, _, err = await _git(wt.path, *AGENT_IDENTITY, "rebase", base, limit_s=120)
+        if code != 0:
+            await _git(wt.path, "rebase", "--abort", limit_s=60)
+            code, _, _ = await _git(
+                wt.path, *AGENT_IDENTITY, "merge", "--no-ff", "--no-edit", base, limit_s=120
+            )
+            # code == 0: a commit-by-commit rebase conflicted but a single merge is clean.
+            if code != 0:
+                _, names, _ = await _git(wt.path, "diff", "--name-only", "--diff-filter=U")
+                files = tuple(n for n in names.splitlines() if n)
+                if not files:
+                    await _git(wt.path, "merge", "--abort")
+                    return MergeResult("error", message=f"rebase failed: {err[:300]}")
+                return MergeResult("conflict", files=files)
+    if checked_on != base_sha:
+        return MergeResult("needs_checks", message="main moved since the checks passed")
+
+    head = await rev_parse(wt.path, "HEAD")
+    assert head is not None
+    checkout = await main_checkout(repo, base)
+    if checkout is not None:
+        if await _dirty(checkout):
+            return MergeResult(
+                "main_dirty",
+                message=f"{checkout} has uncommitted changes on {base}; commit or stash "
+                "them, then press Run to merge",
+            )
+        code, _, err = await _git(checkout, "merge", "--ff-only", wt.branch, limit_s=120)
+    else:
+        code, _, err = await _git(
+            Path(repo), "update-ref", f"refs/heads/{base}", head, base_sha, limit_s=30
+        )
+    if code != 0:
+        return MergeResult("error", message=f"fast-forward of {base} failed: {err[:300]}")
+    return MergeResult("merged", sha=head)
