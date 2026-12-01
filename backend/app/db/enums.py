@@ -13,6 +13,15 @@ class MilestoneStatus(StrEnum):
     DONE = "done"
 
 
+class PlanStatus(StrEnum):
+    QUEUED = "queued"  # waiting for the worker
+    PLANNING = "planning"  # CTO run in progress
+    PENDING_APPROVAL = "pending_approval"
+    APPROVED = "approved"  # tasks created
+    REJECTED = "rejected"
+    FAILED = "failed"
+
+
 class TaskStatus(StrEnum):
     BACKLOG = "backlog"
     READY = "ready"

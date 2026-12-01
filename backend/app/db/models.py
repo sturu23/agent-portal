@@ -1,4 +1,4 @@
-"""Phase 1 schema. Later phases add their tables in separate migrations."""
+"""DB schema. Each phase adds its changes in a separate Alembic migration."""
 
 from datetime import date, datetime
 from decimal import Decimal
@@ -28,6 +28,7 @@ from app.db.enums import (
     ApprovalKind,
     ApprovalStatus,
     MilestoneStatus,
+    PlanStatus,
     ProjectStatus,
     ProviderKind,
     Risk,
@@ -133,7 +134,9 @@ class Task(TimestampMixin, Base):
     parent_task_id: Mapped[int | None] = mapped_column(
         ForeignKey("tasks.id", ondelete="SET NULL"), index=True
     )
-    plan_id: Mapped[int | None] = mapped_column(Integer)  # FK added with plans table (Phase 3)
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("plans.id", ondelete="SET NULL"), index=True
+    )
     title: Mapped[str] = mapped_column(String(300))
     description: Mapped[str] = mapped_column(Text, default="")
     acceptance_criteria: Mapped[list[str]] = mapped_column(JSONB, default=list)
@@ -166,6 +169,15 @@ class Task(TimestampMixin, Base):
     provider_retries: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     retry_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     estimated_tokens: Mapped[int | None] = mapped_column(Integer)
+    # Pipeline (Phase 3). `feedback` goes into the next developer run (check errors,
+    # review notes, merge conflicts); `blocked_stage` is where "Run" resumes a blocked task.
+    feedback: Mapped[str | None] = mapped_column(Text)
+    feedback_kind: Mapped[str | None] = mapped_column(String(16))  # checks | review | conflict
+    checks_output: Mapped[str | None] = mapped_column(Text)
+    checks_base_sha: Mapped[str | None] = mapped_column(String(64))  # main when checks passed
+    blocked_stage: Mapped[str | None] = mapped_column(String(16))  # dev | checks | review
+    merge_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    merged_sha: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64), default="user")
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -297,7 +309,7 @@ class Approval(Base):
     )
     project_id: Mapped[int | None] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
     task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="CASCADE"))
-    plan_id: Mapped[int | None] = mapped_column(Integer)  # FK added with plans table (Phase 3)
+    plan_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="CASCADE"))
     run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
     payload: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
     note: Mapped[str | None] = mapped_column(Text)
@@ -315,3 +327,29 @@ class Setting(Base):
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
+
+
+class Plan(Base):
+    """A CTO plan for one goal (spec 5). Tasks are created only when it is approved."""
+
+    __tablename__ = "plans"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    goal: Mapped[str] = mapped_column(Text)
+    status: Mapped[PlanStatus] = mapped_column(str_enum(PlanStatus), default=PlanStatus.QUEUED)
+    revision: Mapped[int] = mapped_column(SmallInteger, default=1)
+    previous_id: Mapped[int | None] = mapped_column(ForeignKey("plans.id", ondelete="SET NULL"))
+    feedback: Mapped[str | None] = mapped_column(Text)  # my rejection note (for the next revision)
+    plan: Mapped[JsonDict | None] = mapped_column(JSONB)
+    error: Mapped[str | None] = mapped_column(Text)
+    # use_alter: plans -> runs -> tasks -> plans is a cycle (metadata sort needs one break).
+    run_id: Mapped[int | None] = mapped_column(
+        ForeignKey("runs.id", ondelete="SET NULL", use_alter=True)
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -8,6 +8,9 @@ class InvalidTransition(ValueError):
 
 
 # Terminal-ish states (blocked/failed) can be re-opened by the user (-> ready / backlog).
+# Pipeline loops (Phase 3): checks/review/merge send work back to the developer (-> ready);
+# a rebase onto a newer main re-runs checks (awaiting_approval -> checks); a blocked task
+# resumes at the stage where it stopped (blocked -> checks / review / awaiting_approval).
 TRANSITIONS: dict[S, frozenset[S]] = {
     S.BACKLOG: frozenset({S.READY, S.BLOCKED, S.CANCELLED}),
     S.READY: frozenset({S.IN_PROGRESS, S.BACKLOG, S.BLOCKED, S.CANCELLED}),
@@ -15,11 +18,26 @@ TRANSITIONS: dict[S, frozenset[S]] = {
         {S.CHECKS, S.REVIEW, S.AWAITING_APPROVAL, S.DONE, S.READY, S.BLOCKED, S.FAILED, S.CANCELLED}
     ),
     S.CHECKS: frozenset(
-        {S.IN_PROGRESS, S.REVIEW, S.AWAITING_APPROVAL, S.BLOCKED, S.FAILED, S.CANCELLED}
+        {S.READY, S.IN_PROGRESS, S.REVIEW, S.AWAITING_APPROVAL, S.BLOCKED, S.FAILED, S.CANCELLED}
     ),
-    S.REVIEW: frozenset({S.IN_PROGRESS, S.AWAITING_APPROVAL, S.BLOCKED, S.FAILED, S.CANCELLED}),
-    S.AWAITING_APPROVAL: frozenset({S.DONE, S.IN_PROGRESS, S.BLOCKED, S.CANCELLED}),
-    S.BLOCKED: frozenset({S.READY, S.BACKLOG, S.IN_PROGRESS, S.CANCELLED, S.FAILED}),
+    S.REVIEW: frozenset(
+        {S.READY, S.IN_PROGRESS, S.AWAITING_APPROVAL, S.BLOCKED, S.FAILED, S.CANCELLED}
+    ),
+    S.AWAITING_APPROVAL: frozenset(
+        {S.DONE, S.READY, S.CHECKS, S.IN_PROGRESS, S.BLOCKED, S.CANCELLED}
+    ),
+    S.BLOCKED: frozenset(
+        {
+            S.READY,
+            S.BACKLOG,
+            S.IN_PROGRESS,
+            S.CHECKS,
+            S.REVIEW,
+            S.AWAITING_APPROVAL,
+            S.CANCELLED,
+            S.FAILED,
+        }
+    ),
     S.FAILED: frozenset({S.READY, S.BACKLOG, S.CANCELLED}),
     S.DONE: frozenset(),
     S.CANCELLED: frozenset({S.BACKLOG}),

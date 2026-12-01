@@ -61,6 +61,18 @@ class TaskOut(BaseModel):
     branch: str | None
     worktree_path: str | None
     blocked_reason: str | None
+    blocked_stage: str | None
+    complexity_reason: str | None
+    plan_id: int | None
+    milestone_id: int | None
+    review_round: int
+    check_attempts: int
+    feedback: str | None
+    feedback_kind: str | None
+    checks_output: str | None
+    estimated_tokens: int | None
+    merge_approved_at: datetime | None
+    merged_sha: str | None
     provider_retries: int
     retry_at: datetime | None
     created_by: str
