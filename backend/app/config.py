@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     # any repo. Empty = next to the worktree root (%LOCALAPPDATA%\AgentPortal\envs).
     env_root: str = ""
     run_dir: str = "./.run"
+    # Default parent folder for new project repos (the form suggests <root>\<slug>).
+    projects_root: str = ""
 
     # Claude Code CLI
     claude_bin: str = ""

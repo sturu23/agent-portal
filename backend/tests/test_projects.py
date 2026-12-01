@@ -145,3 +145,103 @@ async def test_unknown_project_404(client):
     assert (await client.get("/api/projects/999")).status_code == 404
     assert (await client.patch("/api/projects/999", json={"goals": "x"})).status_code == 404
     assert (await client.delete("/api/projects/999")).status_code == 404
+
+
+# --- "Create new repo" ---------------------------------------------------------------
+
+
+def _git_out(repo: Path, *args: str) -> str:
+    import subprocess
+
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True
+    ).stdout.strip()
+
+
+async def test_create_repo_in_a_missing_folder(client, session, tmp_path: Path):
+    from sqlalchemy import select
+
+    from app.db.models import Event
+
+    target = tmp_path / "nested" / "shop"
+    body = {"name": "Shop", "description": "Sells things.", "repo_path": str(target)}
+    r = await client.post("/api/projects", json={**body, "create_repo": True})
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert p["repo_path"] == str(target.resolve()) and p["default_branch"] == "main"
+    assert (target / "README.md").read_text() == "# Shop\n\nSells things.\n"
+    ignore = (target / ".gitignore").read_text()
+    assert "__pycache__/" in ignore and "node_modules/" in ignore and ".env" in ignore
+    assert _git_out(target, "log", "--format=%s") == "Initial commit"
+    assert _git_out(target, "status", "--porcelain") == ""
+    assert sorted(_git_out(target, "ls-files").splitlines()) == [".gitignore", "README.md"]
+    types = (await session.scalars(select(Event.type).where(Event.project_id == p["id"]))).all()
+    assert "project.repo_created" in types
+
+
+async def test_create_repo_in_an_empty_folder(client, tmp_path: Path):
+    target = tmp_path / "empty"
+    target.mkdir()
+    r = await client.post(
+        "/api/projects",
+        json={"name": "Empty", "repo_path": str(target), "create_repo": True},
+    )
+    assert r.status_code == 201, r.text
+    assert (target / "README.md").read_text() == "# Empty\n"
+    assert _git_out(target, "rev-parse", "--abbrev-ref", "HEAD") == "main"
+
+
+async def test_create_repo_uses_an_existing_git_repo_as_is(client, session, git_repo: Path):
+    from sqlalchemy import select
+
+    from app.db.models import Event
+
+    before = _git_out(git_repo, "rev-parse", "HEAD")
+    r = await client.post(
+        "/api/projects", json={"name": "Old", "repo_path": str(git_repo), "create_repo": True}
+    )
+    assert r.status_code == 201, r.text
+    assert _git_out(git_repo, "rev-parse", "HEAD") == before  # no new commit
+    assert not (git_repo / ".gitignore").exists()
+    types = (await session.scalars(select(Event.type))).all()
+    assert "project.repo_created" not in types
+
+
+async def test_create_repo_refuses_a_non_empty_non_git_folder(client, tmp_path: Path):
+    target = tmp_path / "stuff"
+    target.mkdir()
+    (target / "notes.txt").write_text("mine")
+    r = await client.post(
+        "/api/projects", json={"name": "X", "repo_path": str(target), "create_repo": True}
+    )
+    assert r.status_code == 422
+    assert "not empty and is not a git repository" in r.json()["detail"]
+    assert sorted(p.name for p in target.iterdir()) == ["notes.txt"]  # untouched
+    # a file in the way is refused too
+    r = await client.post(
+        "/api/projects",
+        json={"name": "Y", "repo_path": str(target / "notes.txt"), "create_repo": True},
+    )
+    assert r.status_code == 422 and "not a folder" in r.json()["detail"]
+
+
+async def test_use_existing_repo_still_requires_a_repo(client, tmp_path: Path):
+    r = await client.post("/api/projects", json={"name": "Z", "repo_path": str(tmp_path / "nope")})
+    assert r.status_code == 422
+    assert not (tmp_path / "nope").exists()  # never created without create_repo
+
+
+async def test_create_repo_needs_an_absolute_path(client):
+    r = await client.post(
+        "/api/projects", json={"name": "R", "repo_path": "relative/dir", "create_repo": True}
+    )
+    assert r.status_code == 422 and "absolute" in r.json()["detail"]
+
+
+async def test_project_defaults(client, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "projects_root", r"E:\Repos")
+    assert (await client.get("/api/projects/defaults")).json() == {"projects_root": r"E:\Repos"}
+    monkeypatch.setattr(get_settings(), "projects_root", "")
+    assert (await client.get("/api/projects/defaults")).json() == {"projects_root": None}

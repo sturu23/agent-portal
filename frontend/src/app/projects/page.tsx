@@ -87,9 +87,10 @@ export default function ProjectsPage() {
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
             <DialogTitle>New project</DialogTitle>
-            <DialogDescription>The repository must already exist and be a git repo.</DialogDescription>
+            <DialogDescription>Create a new git repo for it, or point to an existing one.</DialogDescription>
           </DialogHeader>
           <ProjectForm
+            isNew
             initial={toFormValues()}
             submitLabel="Create project"
             pending={create.isPending}

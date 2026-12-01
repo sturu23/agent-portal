@@ -299,3 +299,88 @@ async def integrate(wt: Worktree, repo: str, checked_on: str | None) -> MergeRes
     if code != 0:
         return MergeResult("error", message=f"fast-forward of {base} failed: {err[:300]}")
     return MergeResult("merged", sha=head)
+
+
+# --- New project repos ---------------------------------------------------------------------
+
+GITIGNORE = """# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+.next/
+out/
+coverage/
+npm-debug.log*
+
+# Environment and editors
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+"""
+
+
+def _folder_state(p: Path) -> str:
+    """missing | empty | not_dir | nonempty."""
+    if not p.exists():
+        return "missing"
+    if not p.is_dir():
+        return "not_dir"
+    return "nonempty" if any(p.iterdir()) else "empty"
+
+
+async def init_repo(
+    path: str, name: str, description: str, branch: str = "main"
+) -> tuple[RepoInfo, bool]:
+    """Create a new project repo: folder, `git init`, README.md, .gitignore, first commit.
+
+    An existing git repo at `path` is used as is. Refuses a non-empty folder that is not a
+    git repository (never mixes the portal's files into someone else's folder).
+    Returns (repo, created).
+    """
+    if not git_available():
+        raise RepoError("git is not installed or not on PATH")
+    p = await asyncio.to_thread(lambda: Path(path).expanduser())
+    if not p.is_absolute():
+        raise RepoError("repo_path must be an absolute path")
+    state = await asyncio.to_thread(_folder_state, p)
+    if state == "not_dir":
+        raise RepoError(f"{p} exists and is not a folder")
+    if state == "nonempty":
+        try:
+            return await validate_repo(str(p)), False
+        except RepoError:
+            raise RepoError(
+                f"{p} is not empty and is not a git repository; choose an empty or new folder, "
+                "or use 'Use existing repo' for a git repository"
+            ) from None
+
+    await asyncio.to_thread(p.mkdir, parents=True, exist_ok=True)
+    p = await asyncio.to_thread(p.resolve)
+    code, _, err = await _git(p, "init", "-b", branch)
+    if code != 0:
+        raise RepoError(f"git init failed: {err[:300]}")
+    readme = f"# {name}\n" + (f"\n{description.strip()}\n" if description.strip() else "")
+    await asyncio.to_thread((p / "README.md").write_text, readme, "utf-8")
+    await asyncio.to_thread((p / ".gitignore").write_text, GITIGNORE, "utf-8")
+    await _git(p, "add", "README.md", ".gitignore")
+    # Use my git identity when configured; otherwise the portal's.
+    _, email, _ = await _git(p, "config", "user.email")
+    identity = () if email else AGENT_IDENTITY
+    code, _, err = await _git(p, *identity, "commit", "-q", "-m", "Initial commit", limit_s=60)
+    if code != 0:
+        raise RepoError(f"first commit failed: {err[:300]}")
+    return RepoInfo(path=str(p), current_branch=branch), True

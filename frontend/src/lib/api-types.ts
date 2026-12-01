@@ -21,6 +21,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/defaults": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Project Defaults
+         * @description Defaults for the New project form (from .env).
+         */
+        get: operations["project_defaults_api_projects_defaults_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/projects": {
         parameters: {
             query?: never;
@@ -996,6 +1016,20 @@ export interface components {
             repo_path: string;
             /** Default Branch */
             default_branch?: string | null;
+            /**
+             * Create Repo
+             * @description Create the folder and a new git repo (README, .gitignore, first commit) if repo_path is missing or empty. An existing git repo there is used as is.
+             * @default false
+             */
+            create_repo: boolean;
+        };
+        /** ProjectDefaults */
+        ProjectDefaults: {
+            /**
+             * Projects Root
+             * @description Parent folder for new repos (PROJECTS_ROOT)
+             */
+            projects_root: string | null;
         };
         /** ProjectOut */
         ProjectOut: {
@@ -1470,6 +1504,26 @@ export interface operations {
                     "application/json": {
                         [key: string]: string;
                     };
+                };
+            };
+        };
+    };
+    project_defaults_api_projects_defaults_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectDefaults"];
                 };
             };
         };

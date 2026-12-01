@@ -101,6 +101,7 @@ export const api = {
   health: () => request<Record<string, string>>("/health"),
   projects: {
     list: () => request<Project[]>("/api/projects"),
+    defaults: () => request<{ projects_root: string | null }>("/api/projects/defaults"),
     get: (id: number) => request<Project>(`/api/projects/${id}`),
     create: (body: ProjectCreate) => request<Project>("/api/projects", json("POST", body)),
     update: (id: number, body: ProjectUpdate) =>

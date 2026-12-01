@@ -1,12 +1,14 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import type { Project, ProjectCreate } from "@/lib/api";
+import { api, type Project, type ProjectCreate } from "@/lib/api";
+import { cn } from "@/lib/utils";
 
 export type ProjectFormValues = {
   name: string;
@@ -15,7 +17,18 @@ export type ProjectFormValues = {
   description: string;
   goals: string;
   daily_token_budget: string;
+  create_repo: boolean;
 };
+
+/** Same rule as the backend's slugify (folder name suggestion only). */
+function slugify(text: string): string {
+  return text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 100) || "project";
+}
+
+function joinPath(root: string, name: string): string {
+  const sep = root.includes("/") && !root.includes("\\") ? "/" : "\\";
+  return root.replace(/[\\/]+$/, "") + sep + name;
+}
 
 export function toFormValues(p?: Project): ProjectFormValues {
   return {
@@ -25,6 +38,7 @@ export function toFormValues(p?: Project): ProjectFormValues {
     description: p?.description ?? "",
     goals: p?.goals ?? "",
     daily_token_budget: p?.daily_token_budget != null ? String(p.daily_token_budget) : "",
+    create_repo: !p, // new projects: create the repo by default
   };
 }
 
@@ -36,6 +50,7 @@ export function toPayload(v: ProjectFormValues): ProjectCreate {
     description: v.description,
     goals: v.goals,
     daily_token_budget: v.daily_token_budget.trim() ? Number(v.daily_token_budget) : null,
+    create_repo: v.create_repo,
   };
 }
 
@@ -45,7 +60,9 @@ export function ProjectForm({
   pending,
   onSubmit,
   onCancel,
+  isNew = false,
 }: {
+  isNew?: boolean;
   initial: ProjectFormValues;
   submitLabel: string;
   pending: boolean;
@@ -53,8 +70,28 @@ export function ProjectForm({
   onCancel?: () => void;
 }) {
   const [v, setV] = useState(initial);
-  const set = (k: keyof ProjectFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
-    setV({ ...v, [k]: e.target.value });
+  // The path follows the name (<PROJECTS_ROOT>\<slug>) until it is edited by hand.
+  const [pathEdited, setPathEdited] = useState(!isNew);
+  const defaults = useQuery({
+    queryKey: ["projects", "defaults"],
+    queryFn: api.projects.defaults,
+    enabled: isNew,
+    staleTime: Infinity,
+  });
+  const root = defaults.data?.projects_root;
+  const suggested = (name: string) => (root && name.trim() ? joinPath(root, slugify(name)) : "");
+  const set = (k: keyof ProjectFormValues) => (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    const next = { ...v, [k]: e.target.value };
+    if (k === "name" && !pathEdited && next.create_repo) next.repo_path = suggested(e.target.value);
+    if (k === "repo_path") setPathEdited(true);
+    setV(next);
+  };
+  const setMode = (create: boolean) =>
+    setV({
+      ...v,
+      create_repo: create,
+      repo_path: !pathEdited ? (create ? suggested(v.name) : "") : v.repo_path,
+    });
 
   return (
     <form
@@ -79,8 +116,33 @@ export function ProjectForm({
           />
         </div>
       </div>
+      {isNew && (
+        <div className="space-y-1.5">
+          <Label>Repository</Label>
+          <div className="inline-flex rounded-md border p-0.5 text-sm" role="radiogroup">
+            {[
+              { create: true, label: "Create new repo" },
+              { create: false, label: "Use existing repo" },
+            ].map((o) => (
+              <button
+                key={o.label}
+                type="button"
+                role="radio"
+                aria-checked={v.create_repo === o.create}
+                onClick={() => setMode(o.create)}
+                className={cn(
+                  "rounded px-3 py-1 transition-colors",
+                  v.create_repo === o.create ? "bg-accent font-medium" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="space-y-1.5">
-        <Label htmlFor="repo_path">Repository path</Label>
+        <Label htmlFor="repo_path">{v.create_repo ? "Folder for the new repo" : "Repository path"}</Label>
         <Input
           id="repo_path"
           required
@@ -90,7 +152,9 @@ export function ProjectForm({
           onChange={set("repo_path")}
         />
         <p className="text-xs text-muted-foreground">
-          Absolute path to the root of an existing git repository on this machine.
+          {v.create_repo
+            ? "Created if missing (or used if empty): git init, README.md, .gitignore, first commit. An existing git repo there is used as is."
+            : "Absolute path to the root of an existing git repository on this machine."}
         </p>
       </div>
       <div className="space-y-1.5">

@@ -6,10 +6,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
 from app.api.errors import bad_request, conflict, not_found
+from app.config import get_settings
 from app.core.events import commit, emit
-from app.core.git_ops import RepoError, branch_exists, validate_repo
+from app.core.git_ops import RepoError, branch_exists, init_repo, validate_repo
 from app.db.models import Project
-from app.schemas.projects import ProjectCreate, ProjectOut, ProjectUpdate, slugify
+from app.schemas.projects import (
+    ProjectCreate,
+    ProjectDefaults,
+    ProjectOut,
+    ProjectUpdate,
+    slugify,
+)
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
@@ -47,6 +54,13 @@ async def _check_repo(path: str, branch: str | None) -> tuple[str, str]:
     return info.path, branch
 
 
+@router.get("/defaults", response_model=ProjectDefaults)
+async def project_defaults() -> ProjectDefaults:
+    """Defaults for the New project form (from .env)."""
+    root = get_settings().projects_root.strip()
+    return ProjectDefaults(projects_root=root or None)
+
+
 @router.get("", response_model=list[ProjectOut])
 async def list_projects(session: AsyncSession = Depends(get_session)) -> list[Project]:
     query = select(Project).where(Project.deleted_at.is_(None)).order_by(Project.name)
@@ -57,13 +71,23 @@ async def list_projects(session: AsyncSession = Depends(get_session)) -> list[Pr
 async def create_project(
     body: ProjectCreate, session: AsyncSession = Depends(get_session)
 ) -> Project:
-    repo_path, branch = await _check_repo(body.repo_path, body.default_branch)
     if body.slug:
         if await session.scalar(select(Project.id).where(Project.slug == body.slug)):
             raise conflict(f"slug '{body.slug}' is already used")
         slug = body.slug
     else:
         slug = await _unique_slug(session, slugify(body.name))
+    created_repo = False
+    if body.create_repo:
+        try:
+            info, created_repo = await init_repo(
+                body.repo_path, body.name, body.description, body.default_branch or "main"
+            )
+        except RepoError as e:
+            raise bad_request(str(e)) from None
+        repo_path, branch = await _check_repo(info.path, body.default_branch)
+    else:
+        repo_path, branch = await _check_repo(body.repo_path, body.default_branch)
 
     project = Project(
         name=body.name,
@@ -85,6 +109,15 @@ async def create_project(
         project_id=project.id,
         message=f"Project '{project.name}' created",
     )
+    if created_repo:
+        emit(
+            session,
+            "project.repo_created",
+            actor="user",
+            project_id=project.id,
+            message=f"New git repo created at {repo_path}",
+            data={"repo_path": repo_path},
+        )
     await commit(session)
     await session.refresh(project)
     return project
