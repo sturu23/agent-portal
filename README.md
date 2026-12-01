@@ -4,9 +4,9 @@ A personal AI software agency that runs on your own machine. A team of AI agents
 builds, tests and ships your projects. You supervise everything from a local dashboard.
 Single user, Windows, everything bound to `127.0.0.1`.
 
-> **Status: Phase 2 (Engine).** You can create tasks, assign an agent and run them: the worker
-> runs the Claude Code CLI in a git worktree per task, records the trace, tokens and cost, and
-> streams activity live. CTO planning, checks, review and merge come in Phase 3.
+> **Status: Phase 3 (Team workflow).** Write a goal; the CTO plans tasks; you approve the plan
+> once. Developers work in a git worktree per task, automated checks and a code reviewer gate
+> every change, and each approved branch is merged into `main` automatically.
 > See [Build phases](#build-phases). Full spec: [docs/AGENT_PORTAL_SPEC.md](docs/AGENT_PORTAL_SPEC.md).
 
 ---
@@ -19,7 +19,7 @@ Single user, Windows, everything bound to `127.0.0.1`.
 | **Docker Desktop** | 4.x with Compose v2 (WSL 2 backend) | Runs Postgres 16 + pgvector and Redis 7 |
 | **Python** | 3.12.x | API + worker |
 | **Node.js** | 20.9 or newer (LTS recommended; tested on 24) | Next.js 16 frontend |
-| **Git** | 2.40 or newer | Project repos, worktrees (Phase 3) |
+| **Git** | 2.40 or newer | Project repos, task worktrees, rebase and merge |
 | **Claude Code CLI** | 2.1.x or newer (tested with 2.1.332), **logged in** | Default agent provider (Phase 2+) |
 
 The Claude Code CLI must be the standalone install, on `PATH` as `claude`. The copy bundled
@@ -124,43 +124,78 @@ default budgets. Nothing is hardcoded. The frontend reads the same file through
 | `CLAUDE_BIN` | *(empty → PATH)* | Absolute path to the CLI if it isn't on PATH |
 | `CLAUDE_MAX_PARALLEL_RUNS` | `1` | Upper bound for `workers.max_parallel_runs` |
 | `DAILY_TOKEN_BUDGET` | `150000` | All tokens of all runs per local day (input incl. cache + output). The worker pauses until midnight when reached. Override in Settings → `budgets`. |
-| `DAILY_OPUS_TOKEN_BUDGET` | `300000` | Used by the model router (Phase 3) |
+| `DAILY_OPUS_TOKEN_BUDGET` | `300000` | Opus tokens per day; above it Opus tasks wait for approval (or drop to Sonnet: Settings → `router.opus_over_budget_action`) |
+| `ENV_ROOT` | *(empty → `%LOCALAPPDATA%\AgentPortal\envs`)* | Per-project dependency environments for the checks (Python venv, `node_modules`), outside every repo |
 | `ANTHROPIC_API_KEY` | *(empty)* | Optional API provider (Phase 5) |
 
 Runtime settings (pipeline limits, approval gates, router rules, budgets) are stored in the
-database and edited on the **Settings** page. Phase 2 adds:
+database and edited on the **Settings** page:
 
 | Setting | Default | What it does |
 |---|---|---|
 | `usage_limits` | 5-hour 90%, 7-day 85% | Auto-pause the worker when your Claude Pro usage (reported by the CLI on every run) reaches these percentages; it resumes after the window resets. Never overrides a pause you set yourself. |
 | `provider.system_prompt_mode` | `replace` | `replace` = only the agent's short prompt (~38% fewer input tokens in the smoke test); `append` = after Claude Code's own system prompt |
 | `workers` | not paused, 1 parallel run | The kill switch writes here; `paused_until` is set for automatic pauses |
+| `approvals` | plan on, merge on, cost threshold 150k tokens | Global gates. Per project: **Project → Settings → Pipeline** |
+| `pipeline` | 2 review rounds, 3 check attempts, 900 s per check | Loop limits before a task is blocked for you |
+| `router` | Haiku ≤ 2 & low risk, Sonnet ≤ 4, Opus 5 / high risk; escalate after 2 failures | Model choice per task (see below) |
 
-## Running tasks (Phase 2)
+## Team workflow (Phase 3)
 
-1. **Tasks → New task**: pick a project and an agent, write acceptance criteria, optionally
-   depend on other tasks. "Run as soon as dependencies are done" schedules it.
-2. The worker takes ready tasks by priority, creates a git worktree on branch
-   `task/<id>-<slug>` (main is never touched) and runs `claude -p` there with the agent's
-   prompt, tools and limits.
-3. On success it commits the agent's changes **to the task branch** and marks the task
-   `done`; the branch stays for you to inspect (merging arrives in Phase 3). Tasks that depend
-   on it become ready.
-4. The task page shows every run: tokens, equivalent cost, turns, the step-by-step trace, the
-   structured result (incl. `knowledge_notes` for the Phase 4 wiki) and the diff.
+```
+goal ─► CTO plan ─► you approve once ─► per task, in dependency order:
+   developer run ─► checks (shell, no AI) ─► reviewer (+ security if `sensitive`)
+   ─► awaiting your merge approval ─► rebase + fast-forward main ─► dependents start
+```
+
+1. **Project → Goals & plans**: write a goal and press **Plan it**. The CTO reads the repo in a
+   throwaway read-only checkout and returns tasks with acceptance criteria, agent,
+   dependencies, complexity (1–5), risk and a reason. The first plan of a project uses Opus.
+2. Approve the plan, or reject it with a note to get a new revision. Approval creates the
+   milestones and tasks and schedules them all.
+3. Each task runs in its own worktree on `task/<id>-<slug>`. A task starts only after the tasks
+   it depends on are **merged**, so it always builds on approved code.
+4. **Checks** run after every developer run: ruff and pytest for Python folders, the `lint`,
+   `typecheck` and `test` scripts of each `package.json`, or your own commands
+   (Project → Settings → Pipeline). "Nothing to run" (no tests yet, no lint config) passes.
+   Failures send only the trimmed output back to the developer.
+5. **Dependencies** are installed into the project's environment under `ENV_ROOT` (one venv;
+   `npm ci` per package folder, linked into the worktree), only when `requirements*.txt`,
+   `pyproject.toml`, `package.json` or the lock file changed. An install failure blocks the
+   task as an *environment error* for you; it is never sent to the agent. Fix it, then press
+   **Resume checks**.
+6. **Review**: the reviewer sees only the diff and the acceptance criteria. Rejections go back to
+   the developer with short notes; after 2 rounds the task is blocked for your decision.
+7. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
+   **Approve all merges**. Rejecting a merge with a note sends the note to the developer.
+8. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
+   again first. Then `main` is fast-forwarded (linear history) and the worktree and branch
+   are removed. Your checkout of `main` is updated only if it has no uncommitted changes;
+   otherwise the task blocks until you commit or stash, then **Resume merge**. A conflict goes
+   back to the developer once (conflict markers are never committed), then blocks.
+
+**Model router.** Your manual model override wins; otherwise complexity × risk picks Haiku,
+Sonnet or Opus (rules in Settings → `router`). Tasks created by hand without a score get one
+short Haiku call to rate them. A run that fails twice on a model retries on the next one;
+after Opus the task is blocked. Every run records the chosen model and why.
+
+**Gates.** Plan and merge approval (per project), runs estimated above the cost threshold,
+and Opus beyond its daily budget all wait in **Approvals**.
 
 | Outcome | Task becomes |
 |---|---|
-| Agent finished (`done`) | `done` |
-| Agent says it needs a decision (`blocked`) | `blocked` |
-| Agent `failed`/`partial`, max turns, max tool calls, cost budget, timeout | `failed` |
-| CLI/provider error | `ready` again with backoff (10s, 60s, 300s), then `blocked` |
-| Claude usage limit | `ready` again; worker paused until the reset time |
-| You stop the run | `blocked` (or `cancelled` with **Cancel task**) |
+| Developer finished with changes | `checks` → `review` → `awaiting_approval` → (merge) `done` |
+| Developer finished without changes | `done` (nothing to merge) |
+| Checks failed | `ready` with the errors as feedback; same error twice or 3 attempts → `blocked` |
+| Review rejected | `ready` with the notes; 2 rounds → `blocked` |
+| Agent failed / max turns / timeout | retried, model escalated after 2 failures; none left → `blocked` |
+| Agent needs a decision, environment error, dirty `main` | `blocked` (**Run** resumes at that stage) |
+| CLI/provider error | retried with backoff (10s, 60s, 300s), then `blocked` |
+| Claude usage limit | stays queued; worker paused until the reset time |
 
-**Kill switch:** Pause/Resume in the sidebar stops new runs (`POST /api/worker/pause` with
+**Kill switch:** Pause/Resume in the sidebar stops new work (`POST /api/worker/pause` with
 `cancel_running: true` also stops runs in progress). Pause one project by setting its status
-to `paused`. Stop one run from the task page.
+to `paused`. Stop one run or cancel a task from the task page.
 
 ## Architecture
 
@@ -243,8 +278,9 @@ Conventions are in [CLAUDE.md](CLAUDE.md).
    projects and agents CRUD with seed data, Accounts page with the CLI check.
 2. **Engine (done).** Tasks and DAG, Redis queue, worker, ClaudeCodeProvider, run traces,
    SSE live feed, kill switch, minimal worktrees, daily token cap, Claude usage auto-pause.
-3. **Team workflow.** CTO planning and approval, worktrees, automated checks, review
-   pipeline, approval gates, kanban, task detail, diff viewer, model router.
+3. **Team workflow (done).** CTO planning and approval, automated checks with per-project
+   dependency environments, review pipeline, approval gates, automatic merge (rebase +
+   fast-forward), kanban, task detail, diff viewer, model router.
 4. **Memory and tools.** Knowledge base with local embeddings, decision log, agent lessons,
    repo map, context packs, MCP servers.
 5. **Analytics and API.** Efficiency analytics, router stats, budgets, ApiProvider, DAG

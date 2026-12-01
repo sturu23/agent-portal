@@ -34,4 +34,9 @@ Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build pha
 - Claude Code CLI flags are verified in `app/core/providers/claude_code.py` (docstring). Never use `--bare` (skips the
   subscription login). Tokens come from `result.modelUsage`, not `usage`.
 - Task worktrees must live outside any folder with a `CLAUDE.md`/`AGENTS.md` (the CLI loads parent-folder files).
-- Tests never spend tokens: replay `tests/fixtures/claude_cli/*.jsonl` or use `tests/fixtures/fake_claude.py`.
+- Tests never spend tokens: replay `tests/fixtures/claude_cli/*.jsonl`, `tests/fixtures/fake_claude.py`, or
+  `tests/fakes.FakeProvider` (answers dev, classifier and review requests).
+- Pipeline is status-driven: the worker picks the next stage from the task status (`core/queue.py` →
+  `worker/pipeline.execute`). A task is `done` only after its merge; dependents wait for that.
+- Worktree `node_modules` are links into `ENV_ROOT`: unlink them (`envs.remove_links`), never rmtree through them.
+  Check byproducts never get committed (`git_ops.NEVER_COMMIT`).
