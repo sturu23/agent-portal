@@ -14,13 +14,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, git_ops, usage
+from app.core import approvals, control, git_ops, router, usage
 from app.core import tasks as task_core
 from app.core.context import build_task_prompt
 from app.core.events import commit, emit
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
-from app.core.settings_store import get_setting
-from app.db.enums import ProjectStatus, RunKind, RunStatus, TaskStatus
+from app.core.settings_store import effective_budgets, get_setting
+from app.db.enums import ApprovalKind, ProjectStatus, Risk, RunKind, RunStatus, TaskStatus
 from app.db.models import Agent, Project, Run, RunStep, Task
 from app.schemas.projects import slugify
 
@@ -44,6 +44,22 @@ class Claim:
 
 def _fmt_tokens(n: int) -> str:
     return f"{n / 1000:.1f}k" if n >= 1000 else str(n)
+
+
+async def _route(session: AsyncSession, task: Task, agent: Agent) -> router.Choice:
+    cfg = await get_setting(session, "router")
+    return router.choose(
+        override=task.model_override,
+        complexity=task.complexity,
+        risk=task.risk,
+        fail_counts=task.fail_count_by_model or {},
+        agent_default=agent.default_model,
+        allowed=list(agent.allowed_models),
+        cfg=cfg,
+        opus_used=await usage.tokens_used_today(session, model=router.OPUS),
+        opus_budget=(await effective_budgets(session))["daily_opus_token_budget"],
+        opus_approved=await approvals.has_approved(session, ApprovalKind.OPUS, task.id),
+    )
 
 
 async def claim(session: AsyncSession, task_id: int) -> Claim | None:
@@ -85,6 +101,50 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             await commit(session)
             return None
 
+    choice = await _route(session, task, agent)
+    if choice.blocked:
+        task_core.change_status(session, task, S.BLOCKED, actor="system", reason=choice.blocked)
+        await commit(session)
+        return None
+    if choice.gate == "opus":
+        await approvals.request(
+            session,
+            ApprovalKind.OPUS,
+            project_id=project.id,
+            task_id=task.id,
+            message=f"Task #{task.id} '{task.title}' needs Opus; today's Opus budget is used up",
+        )
+        task_core.change_status(
+            session, task, S.BLOCKED, actor="system", reason="waiting for Opus approval"
+        )
+        await commit(session)
+        return None
+    model, model_reason = choice.model, choice.reason
+
+    task.estimated_tokens = router.estimate_tokens(
+        task.complexity, await usage.recent_run_tokens(session, task.complexity)
+    )
+    threshold = await approvals.cost_threshold(session, project)
+    if (
+        threshold
+        and task.estimated_tokens > threshold
+        and not await approvals.has_approved(session, ApprovalKind.COST, task.id)
+    ):
+        await approvals.request(
+            session,
+            ApprovalKind.COST,
+            project_id=project.id,
+            task_id=task.id,
+            message=f"Task #{task.id} '{task.title}' is estimated at "
+            f"{_fmt_tokens(task.estimated_tokens)} tokens (threshold {_fmt_tokens(threshold)})",
+            payload={"estimated_tokens": task.estimated_tokens, "threshold": threshold},
+        )
+        task_core.change_status(
+            session, task, S.BLOCKED, actor="system", reason="waiting for cost approval"
+        )
+        await commit(session)
+        return None
+
     settings = get_settings()
     try:
         wt = await git_ops.ensure_worktree(
@@ -101,8 +161,6 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
         return None
 
     prompt, sizes = build_task_prompt(task, project, wt.branch)
-    model = task.model_override or agent.default_model
-    model_reason = "manual override" if task.model_override else "agent default"
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
     account = await usage.claude_account(session)
 
@@ -165,6 +223,7 @@ async def execute(
     task_id: int,
     active_run_ids: set[int] | None = None,
 ) -> None:
+    await classify_if_needed(sm, provider, task_id)
     async with sm() as session:
         c = await claim(session, task_id)
     if c is None:
@@ -175,6 +234,111 @@ async def execute(
         await _run_and_finalize(sm, provider, c)
     finally:
         active.discard(c.run_id)
+
+
+async def classify_if_needed(
+    sm: async_sessionmaker[AsyncSession], provider: Provider, task_id: int
+) -> None:
+    """Tasks created outside planning get complexity + risk from one short Haiku call.
+
+    Best effort: if it fails, the router falls back to the agent's default model.
+    """
+    async with sm() as session:
+        task = await session.get(Task, task_id)
+        if (
+            task is None
+            or S(task.status) != S.READY
+            or task.model_override
+            or (task.complexity is not None and task.risk is not None)
+        ):
+            return
+        model = (await get_setting(session, "router")).get("helper_model") or router.HAIKU
+        account = await usage.claude_account(session)
+        now = datetime.now(UTC)
+        run = Run(
+            task_id=task.id,
+            project_id=task.project_id,
+            kind=RunKind.HELPER,
+            provider="claude_code",
+            account_id=account.id if account else None,
+            model=model,
+            model_reason="helper: classify task",
+            status=RunStatus.RUNNING,
+            started_at=now,
+            lease_until=now + timedelta(seconds=LEASE_S),
+        )
+        session.add(run)
+        await session.flush()
+        run_id, prompt = run.id, router.classify_prompt(task.title, task.description)
+        await session.commit()
+
+    req = RunRequest(
+        model=model,
+        system_prompt=router.CLASSIFY_SYSTEM,
+        prompt=prompt,
+        cwd=get_settings().worktree_root_path(),
+        tools=[],
+        max_turns=2,
+        max_tool_calls=0,
+        timeout_s=120,
+        max_output_tokens=300,
+        result_schema=router.CLASSIFY_SCHEMA,
+    )
+    result = await _run_quiet(provider, req)
+
+    async with sm() as session:
+        run = await session.get(Run, run_id)
+        task = await session.get(Task, task_id, with_for_update=True)
+        assert run is not None and task is not None
+        _record_usage(run, result)
+        r = result.result or {}
+        ok = result.outcome == Outcome.SUCCEEDED and r.get("complexity") in range(1, 6)
+        run.status = RunStatus.SUCCEEDED if ok else RunStatus.FAILED
+        run.result, run.error = result.result, None if ok else (result.error or "no score")
+        if ok and task.complexity is None:
+            task.complexity = int(r["complexity"])
+            task.risk = Risk(r.get("risk") or "medium")
+            task.complexity_reason = str(r.get("reason") or "")[:500]
+        emit(
+            session,
+            "task.classified" if ok else "task.classify_failed",
+            actor="system",
+            project_id=task.project_id,
+            task_id=task.id,
+            run_id=run.id,
+            message=(
+                f"Task #{task.id} scored complexity {task.complexity}, {task.risk} risk"
+                if ok
+                else f"Task #{task.id} could not be scored ({run.error}); using agent default"
+            ),
+        )
+        await commit(session)
+
+
+async def _run_quiet(provider: Provider, req: RunRequest) -> RunResult:
+    """A short helper run without trace steps or cancellation (seconds long)."""
+
+    async def no_steps(step: Step) -> None:
+        return None
+
+    async def never() -> bool:
+        return False
+
+    try:
+        await asyncio.to_thread(req.cwd.mkdir, parents=True, exist_ok=True)
+        return await provider.run(req, no_steps, never)
+    except Exception as e:  # noqa: BLE001 — best effort
+        return RunResult(outcome=Outcome.PROVIDER_ERROR, error=f"provider crashed: {e}")
+
+
+def _record_usage(run: Run, result: RunResult) -> None:
+    u = result.usage
+    run.input_tokens, run.output_tokens = u.input, u.output
+    run.cache_read_tokens, run.cache_write_tokens = u.cache_read, u.cache_write
+    run.cost_usd, run.cost_is_equivalent = result.cost_usd, result.cost_is_equivalent
+    run.num_turns, run.tool_calls = result.num_turns, result.tool_calls
+    run.duration_ms, run.session_id = result.duration_ms, result.session_id
+    run.finished_at, run.lease_until = datetime.now(UTC), None
 
 
 async def _run_and_finalize(
@@ -227,6 +391,30 @@ async def _run_and_finalize(
         await finalize(session, c, result)
 
 
+async def _agent_failed(
+    session: AsyncSession, task: Task, model: str, actor: str, error: str | None
+) -> None:
+    """Retry, escalating the model after N failures (router); block when no model is left.
+
+    A manual model override is respected: no automatic retry, the task fails.
+    """
+    if task.model_override:
+        task_core.change_status(session, task, S.FAILED, actor=actor, reason=error)
+        return
+    task.fail_count_by_model = router.after_failure(task.fail_count_by_model or {}, model)
+    agent = await session.get(Agent, task.assigned_agent_id) if task.assigned_agent_id else None
+    nxt = await _route(session, task, agent) if agent else None
+    if nxt is None or nxt.blocked:
+        why = nxt.blocked if nxt else "agent missing"
+        task_core.change_status(
+            session, task, S.BLOCKED, actor="system", reason=f"{why}; last error: {error}"
+        )
+        return
+    task_core.change_status(
+        session, task, S.READY, actor="system", reason=f"retry on {nxt.model} ({error})"
+    )
+
+
 async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     run = await session.get(Run, c.run_id, with_for_update=True)
     task = await session.get(Task, c.task_id, with_for_update=True)
@@ -247,13 +435,8 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
         run.files_changed = list(result.result.get("files_changed") or [])
 
     u = result.usage
-    run.input_tokens, run.output_tokens = u.input, u.output
-    run.cache_read_tokens, run.cache_write_tokens = u.cache_read, u.cache_write
-    run.cost_usd, run.cost_is_equivalent = result.cost_usd, result.cost_is_equivalent
-    run.num_turns, run.tool_calls = result.num_turns, result.tool_calls
-    run.duration_ms, run.session_id = result.duration_ms, result.session_id
+    _record_usage(run, result)
     run.result, run.error = result.result, error
-    run.finished_at, run.lease_until = now, None
     run.status = {
         Outcome.SUCCEEDED: RunStatus.SUCCEEDED,
         Outcome.TIMEOUT: RunStatus.TIMEOUT,
@@ -309,8 +492,8 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
                     actor="system",
                     reason=f"provider failed {attempts + 1} times: {error}",
                 )
-        else:  # FAILED, LIMIT, TIMEOUT: an agent problem, not retried automatically
-            task_core.change_status(session, task, S.FAILED, actor=actor, reason=error)
+        else:  # FAILED, LIMIT, TIMEOUT: an agent problem
+            await _agent_failed(session, task, run.model, actor, error)
 
     emit(
         session,

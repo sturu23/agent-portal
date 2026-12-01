@@ -19,6 +19,8 @@ class TaskCreate(BaseModel):
     priority: int = Field(default=3, ge=1, le=5)
     labels: list[str] = Field(default_factory=list)
     model_override: str | None = None
+    complexity: int | None = Field(default=None, ge=1, le=5, description="Skips the classifier")
+    risk: Risk | None = None
     depends_on: list[int] = Field(default_factory=list)
     run: bool = Field(default=False, description="Schedule immediately (runs when deps are done)")
     allow_duplicate: bool = Field(default=False, description="Skip the similar-task check")
@@ -32,6 +34,8 @@ class TaskUpdate(BaseModel):
     priority: int | None = Field(default=None, ge=1, le=5)
     labels: list[str] | None = None
     model_override: str | None = None
+    complexity: int | None = Field(default=None, ge=1, le=5)
+    risk: Risk | None = None
     depends_on: list[int] | None = None
 
 

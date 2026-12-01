@@ -21,6 +21,8 @@ from app.db.models import Agent, Project, Task
 S = TaskStatus
 # Statuses the user may set directly (others are reached through run/cancel or the worker).
 USER_TARGETS = frozenset({S.BACKLOG, S.CANCELLED})
+# Blocked stage -> status a resumed task goes back to ("dev" and unknown: run again).
+RESUME = {"checks": S.CHECKS, "review": S.REVIEW, "merge": S.AWAITING_APPROVAL}
 
 
 def normalize_title(title: str) -> str:
@@ -39,7 +41,9 @@ def change_status(
     actor: str,
     reason: str | None = None,
     data: dict[str, Any] | None = None,
+    stage: str | None = None,
 ) -> None:
+    """`stage` (for BLOCKED): where "Run" resumes — dev | checks | review | merge."""
     current = TaskStatus(task.status)
     if current == target:
         return
@@ -51,6 +55,7 @@ def change_status(
     if target in (S.DONE, S.FAILED, S.CANCELLED):
         task.completed_at = now
     task.blocked_reason = reason if target in (S.BLOCKED, S.FAILED) else None
+    task.blocked_stage = (stage or "dev") if target == S.BLOCKED else None
     emit(
         session,
         "task.status",
@@ -119,6 +124,11 @@ async def create_task(
     priority: int = 3,
     labels: Iterable[str] = (),
     model_override: str | None = None,
+    complexity: int | None = None,
+    risk: str | None = None,
+    complexity_reason: str | None = None,
+    plan_id: int | None = None,
+    milestone_id: int | None = None,
     depends_on: Iterable[int] = (),
     run: bool = False,
     allow_duplicate: bool = False,
@@ -142,6 +152,12 @@ async def create_task(
         priority=priority,
         labels=list(labels),
         model_override=model_override,
+        complexity=complexity,
+        risk=risk,
+        complexity_reason=complexity_reason
+        or ("set by user" if complexity is not None and actor == "user" else None),
+        plan_id=plan_id,
+        milestone_id=milestone_id,
         status=S.BACKLOG,
         created_by=actor,
     )
@@ -170,6 +186,8 @@ EDITABLE = (
     "priority",
     "labels",
     "model_override",
+    "complexity",
+    "risk",
 )
 
 
@@ -216,7 +234,8 @@ async def update_task(
 async def schedule_task(session: AsyncSession, task: Task, *, actor: str = "user") -> None:
     """'Run': mark the task to start as soon as its dependencies are done.
 
-    Also re-opens failed/blocked tasks (resetting provider retries).
+    Also re-opens failed/blocked tasks: a blocked task resumes at the stage where it stopped
+    (checks, review, merge); otherwise the developer runs again with fresh retry counters.
     """
     if task.assigned_agent_id is None:
         raise Invalid("assign an agent before running the task")
@@ -229,6 +248,13 @@ async def schedule_task(session: AsyncSession, task: Task, *, actor: str = "user
     task.retry_at = None
     if status in (S.FAILED, S.BLOCKED):
         task.provider_retries = 0
+        resume = RESUME.get(task.blocked_stage or "") if status == S.BLOCKED else None
+        if resume is not None:
+            change_status(session, task, resume, actor=actor, reason="resumed")
+            return
+        # A fresh attempt: the limits that stopped it start again (feedback is kept).
+        task.review_round, task.check_attempts = 0, 0
+        task.fail_count_by_model, task.last_error_hash = {}, None
     if status == S.READY:
         return
     if await dag.dependencies_done(session, task.id):

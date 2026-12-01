@@ -13,8 +13,8 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.providers.base import RateLimit
-from app.db.enums import AccountStatus, ProviderKind
-from app.db.models import Account, Run
+from app.db.enums import AccountStatus, ProviderKind, RunKind, RunStatus
+from app.db.models import Account, Run, Task
 
 RUN_TOKENS = Run.input_tokens + Run.output_tokens + Run.cache_read_tokens + Run.cache_write_tokens
 
@@ -28,11 +28,35 @@ def next_local_midnight(now: datetime | None = None) -> datetime:
     return local_day_start(now) + timedelta(days=1)
 
 
-async def tokens_used_today(session: AsyncSession, project_id: int | None = None) -> int:
+async def tokens_used_today(
+    session: AsyncSession, project_id: int | None = None, model: str | None = None
+) -> int:
     q = select(func.coalesce(func.sum(RUN_TOKENS), 0)).where(Run.created_at >= local_day_start())
     if project_id is not None:
         q = q.where(Run.project_id == project_id)
+    if model is not None:
+        q = q.where(Run.model == model)
     return int(await session.scalar(q) or 0)
+
+
+async def recent_run_tokens(
+    session: AsyncSession, complexity: int | None, limit: int = 20
+) -> list[int]:
+    """Tokens of recent successful developer runs on tasks of this complexity (estimates)."""
+    if complexity is None:
+        return []
+    q = (
+        select(RUN_TOKENS)
+        .join(Task, Task.id == Run.task_id)
+        .where(
+            Run.kind == RunKind.DEV,
+            Run.status == RunStatus.SUCCEEDED,
+            Task.complexity == complexity,
+        )
+        .order_by(Run.id.desc())
+        .limit(limit)
+    )
+    return [int(t) for t in (await session.scalars(q)).all()]
 
 
 async def task_cost_spent(session: AsyncSession, task_id: int) -> Decimal:

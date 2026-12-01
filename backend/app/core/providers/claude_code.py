@@ -63,8 +63,8 @@ def build_args(req: RunRequest, claude_bin: list[str]) -> list[str]:
         "--setting-sources", "project",
         "--strict-mcp-config",
         "--disable-slash-commands",
-        "--tools", tools,
-        "--allowedTools", tools,
+        "--tools", tools,  # "" = no tools
+        *(("--allowedTools", tools) if tools else ()),
         "--permission-prompts", "none",
         "--json-schema", json.dumps(req.result_schema, separators=(",", ":")),
     ]  # fmt: skip

@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import control
+from app.core import control, router
 from app.core.events import commit
 from app.core.proc import run_cmd
 from app.core.providers.base import Outcome, RateLimit, RunRequest, RunResult, Step, Usage
@@ -38,11 +38,17 @@ class FakeProvider:
     rate_limit: RateLimit | None = None
     wait_for_cancel: bool = False
     crash: bool = False
+    complexity: int = 3
     requests: list[RunRequest] = field(default_factory=list)
+    helper_requests: list[RunRequest] = field(default_factory=list)
 
     kind = "claude_code"
 
     async def run(self, req, on_step, should_cancel) -> RunResult:
+        if req.result_schema is router.CLASSIFY_SCHEMA:
+            self.helper_requests.append(req)
+            score = {"status": "done", "complexity": self.complexity, "risk": "medium"}
+            return RunResult(outcome=Outcome.SUCCEEDED, result={**score, "reason": "test"})
         self.requests.append(req)
         if self.crash:
             raise RuntimeError("boom")
@@ -86,7 +92,14 @@ async def dev_id(session) -> int:
 
 
 async def _task(client, project_id, dev_id, title="Add hello", **kw) -> int:
-    body = {"project_id": project_id, "title": title, "assigned_agent_id": dev_id, "run": True}
+    body = {
+        "project_id": project_id,
+        "title": title,
+        "assigned_agent_id": dev_id,
+        "run": True,
+        "complexity": 3,  # scored: no classifier call
+        "risk": "medium",
+    }
     r = await client.post("/api/tasks", json={**body, **kw})
     assert r.status_code == 201, r.text
     return r.json()["id"]
@@ -107,18 +120,23 @@ async def _get(session, model, id_):
 async def test_success_commits_to_task_branch_and_marks_done(
     client, session, project_id, dev_id, git_repo, worktree_root
 ):
-    tid = await _task(client, project_id, dev_id)
+    tid = await _task(client, project_id, dev_id, complexity=None, risk=None)
     provider = FakeProvider()
     await _tick(provider)
 
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.DONE
+    assert len(provider.helper_requests) == 1 and provider.helper_requests[0].tools == []
     assert task.branch == f"task/{tid}-add-hello"
     assert Path(task.worktree_path).parent.parent == worktree_root.resolve()
-    assert task.model_chosen == "claude-sonnet-5-5" and task.model_reason == "agent default"
+    assert task.model_chosen == "claude-sonnet-5-5"
+    assert task.model_reason == "complexity 3, medium risk → rule 'normal'"
+    assert (task.complexity, task.risk) == (3, "medium")
 
-    run = await session.scalar(select(Run).where(Run.task_id == tid))
-    assert run.status == RunStatus.SUCCEEDED and run.kind == RunKind.DEV
+    helper = await session.scalar(select(Run).where(Run.task_id == tid, Run.kind == RunKind.HELPER))
+    assert helper.status == RunStatus.SUCCEEDED and helper.model == "claude-haiku-5-5"
+    run = await session.scalar(select(Run).where(Run.task_id == tid, Run.kind == RunKind.DEV))
+    assert run.status == RunStatus.SUCCEEDED
     assert run.files_changed == ["hello.txt"]
     assert "+hi" in run.diff
     assert run.result["knowledge_notes"] == "Created hello.txt as requested."
@@ -154,8 +172,8 @@ async def test_rerun_reuses_worktree(client, session, project_id, dev_id):
     tid = await _task(client, project_id, dev_id)
     await _tick(FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'"))
     task = await _get(session, Task, tid)
-    assert task.status == TaskStatus.FAILED and "failed" in task.blocked_reason
-    await client.post(f"/api/tasks/{tid}/run")
+    assert task.status == TaskStatus.READY  # agent failure: automatic retry
+    assert task.fail_count_by_model == {"claude-sonnet-5-5": 1}
     await _tick(FakeProvider(write_file="other.txt"))
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.DONE
@@ -196,9 +214,68 @@ async def test_agent_blocked_and_limit_outcomes(client, session, project_id, dev
     t = await _get(session, Task, a)
     assert t.status == TaskStatus.BLOCKED and t.blocked_reason == "which DB?"
 
-    b = await _task(client, project_id, dev_id, "Too long")
+    b = await _task(client, project_id, dev_id, "Too long", model_override="claude-sonnet-5-5")
     await _tick(FakeProvider(outcome=Outcome.LIMIT, error="max turns reached", result=None))
-    assert (await _get(session, Task, b)).status == TaskStatus.FAILED
+    assert (await _get(session, Task, b)).status == TaskStatus.FAILED  # override: no retry
+
+
+async def test_failures_escalate_model_then_block(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    models = []
+    for _ in range(4):
+        p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'")
+        await _tick(p)
+        models.append(p.requests[0].model)
+    assert models == ["claude-sonnet-5-5"] * 2 + ["claude-opus-5-5"] * 2
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and "no model left" in task.blocked_reason
+    assert "escalated" in task.model_reason
+
+    # "Run" again: a fresh attempt with the counters reset
+    assert (await client.post(f"/api/tasks/{tid}/run")).status_code == 200
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.READY and task.fail_count_by_model == {}
+
+
+async def test_opus_over_budget_waits_for_approval(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id, complexity=5, risk="high")
+    session.add(
+        Run(
+            kind=RunKind.DEV,
+            provider="claude_code",
+            model="claude-opus-5-5",
+            status=RunStatus.SUCCEEDED,
+            input_tokens=2000,
+        )
+    )
+    await set_setting(session, "budgets", {"daily_opus_token_budget": 1000})
+    await set_setting(session, "approvals", {"cost_threshold_tokens": None})
+    await session.commit()
+    p = FakeProvider()
+    await _tick(p)
+    assert p.requests == []
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and "Opus" in task.blocked_reason
+    ap = (await client.get("/api/approvals", params={"status": "pending"})).json()
+    assert [a["kind"] for a in ap] == ["opus"]
+    r = await client.post(f"/api/approvals/{ap[0]['id']}/decide", json={"approve": True})
+    assert r.status_code == 200, r.text
+    await _tick(p)
+    assert p.requests[0].model == "claude-opus-5-5"
+
+
+async def test_cost_threshold_waits_for_approval(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id, complexity=5, risk="medium")
+    p = FakeProvider()
+    await _tick(p)  # complexity 5 estimate (180k) > threshold (150k)
+    task = await _get(session, Task, tid)
+    assert p.requests == [] and task.status == TaskStatus.BLOCKED
+    assert task.estimated_tokens == 180_000
+    ap = (await client.get("/api/approvals")).json()
+    assert ap[0]["kind"] == "cost" and ap[0]["payload"]["estimated_tokens"] == 180_000
+    await client.post(f"/api/approvals/{ap[0]['id']}/decide", json={"approve": True})
+    await _tick(p)
+    assert len(p.requests) == 1
 
 
 async def test_usage_threshold_pauses_until_reset_then_resumes(client, session, project_id, dev_id):
