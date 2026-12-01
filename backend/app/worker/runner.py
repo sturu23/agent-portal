@@ -15,10 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import approvals, control, git_ops, router, usage
+from app.core import activity, approvals, control, git_ops, router, usage
 from app.core import tasks as task_core
 from app.core.context import build_task_prompt
-from app.core.events import commit, emit
+from app.core.events import commit, emit, publish_live
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import ApprovalKind, ProjectStatus, Risk, RunKind, RunStatus, TaskStatus
@@ -351,6 +351,31 @@ async def _run_and_finalize(
         await finalize(session, c, result)
 
 
+async def record_step(
+    sm: async_sessionmaker[AsyncSession], run_id: int, seq: int, step: Step
+) -> None:
+    """Store a trace step, keep the run's live token count, push it to the live feed."""
+    async with sm() as s:
+        s.add(
+            RunStep(
+                run_id=run_id,
+                seq=seq,
+                type=step.type,
+                tool_name=step.tool_name,
+                input_excerpt=step.input_excerpt,
+                output_excerpt=step.output_excerpt,
+            )
+        )
+        run = await s.get(Run, run_id)
+        if run is not None and step.usage is not None:
+            u = step.usage  # running totals; finalize overwrites them with the final numbers
+            run.input_tokens, run.output_tokens = u.input, u.output
+            run.cache_read_tokens, run.cache_write_tokens = u.cache_read, u.cache_write
+        await s.commit()
+        if run is not None:
+            await publish_live(activity.step_payload(run, seq, step))
+
+
 async def run_agent(
     sm: async_sessionmaker[AsyncSession], provider: Provider, c: Claim
 ) -> RunResult:
@@ -360,19 +385,9 @@ async def run_agent(
 
     async def on_step(step: Step) -> None:
         nonlocal seq
-        async with step_lock, sm() as s:
+        async with step_lock:
             seq += 1
-            s.add(
-                RunStep(
-                    run_id=c.run_id,
-                    seq=seq,
-                    type=step.type,
-                    tool_name=step.tool_name,
-                    input_excerpt=step.input_excerpt,
-                    output_excerpt=step.output_excerpt,
-                )
-            )
-            await s.commit()
+            await record_step(sm, c.run_id, seq, step)
 
     async def should_cancel() -> bool:
         return await control.cancel_requested(c.run_id) is not None

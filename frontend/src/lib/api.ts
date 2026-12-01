@@ -24,6 +24,10 @@ export type PlanStatus = Schemas["PlanStatus"];
 export type Approval = Schemas["ApprovalOut"];
 export type ApprovalKind = Schemas["ApprovalKind"];
 export type ApprovalStatus = Schemas["ApprovalStatus"];
+export type ActivityOverview = Schemas["ActivityOverview"];
+export type AgentActivity = Schemas["AgentActivity"];
+export type PipelineTask = Schemas["PipelineTask"];
+export type LiveStepFrame = Schemas["LiveStepFrame"];
 
 /** Shape of `Plan.plan` (the CTO's JSON; validated by the backend). */
 export type PlanTask = {
@@ -161,6 +165,9 @@ export const api = {
   runs: {
     get: (id: number) => request<RunDetail>(`/api/runs/${id}`),
     cancel: (id: number) => request<{ requested: boolean }>(`/api/runs/${id}/cancel`, { method: "POST" }),
+  },
+  activity: {
+    overview: () => request<ActivityOverview>("/api/activity/overview"),
   },
   plans: {
     list: (projectId?: number) =>

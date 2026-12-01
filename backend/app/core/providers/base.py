@@ -66,6 +66,8 @@ class Step:
     tool_name: str | None = None
     input_excerpt: str | None = None
     output_excerpt: str | None = None
+    # Cumulative token usage of the run so far (live display; final numbers come at the end).
+    usage: "Usage | None" = None
 
 
 @dataclass

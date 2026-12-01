@@ -635,6 +635,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/activity/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Overview
+         * @description Agents (status, current run, live steps, last runs) and the task pipeline, in one call.
+         *
+         *     The page stays current through the SSE feed: events, plus `event: step` frames
+         *     (see LiveStepFrame) for every trace step of a running run.
+         */
+        get: operations["overview_api_activity_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -659,6 +682,35 @@ export interface components {
          * @enum {string}
          */
         AccountStatus: "unknown" | "ok" | "not_installed" | "not_logged_in" | "limited" | "error";
+        /** ActivityOverview */
+        ActivityOverview: {
+            /** Agents */
+            agents: components["schemas"]["AgentActivity"][];
+            /** Pipeline */
+            pipeline: components["schemas"]["PipelineProject"][];
+        };
+        /** AgentActivity */
+        AgentActivity: {
+            /** Id */
+            id: number;
+            /** Key */
+            key: string;
+            /** Name */
+            name: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "idle" | "working" | "waiting" | "blocked";
+            /** Detail */
+            detail: string | null;
+            focus_task: components["schemas"]["FocusTask"] | null;
+            current: components["schemas"]["CurrentRun"] | null;
+            /** Steps */
+            steps: components["schemas"]["LiveStep"][];
+            /** Recent */
+            recent: components["schemas"]["RecentRun"][];
+        };
         /** AgentCreate */
         AgentCreate: {
             /**
@@ -900,6 +952,26 @@ export interface components {
             /** Max Parallel Runs */
             max_parallel_runs: number;
         };
+        /** CurrentRun */
+        CurrentRun: {
+            /** Run Id */
+            run_id: number;
+            kind: components["schemas"]["RunKind"];
+            /** Task Id */
+            task_id: number | null;
+            /** Task Title */
+            task_title: string | null;
+            /** Project Id */
+            project_id: number | null;
+            /** Project Name */
+            project_name: string | null;
+            /** Model */
+            model: string;
+            /** Started At */
+            started_at: string | null;
+            /** Tokens */
+            tokens: number;
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -926,10 +998,59 @@ export interface components {
                 [key: string]: unknown;
             };
         };
+        /** FocusTask */
+        FocusTask: {
+            /** Task Id */
+            task_id: number;
+            /** Task Title */
+            task_title: string;
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
+        };
+        /** LiveStep */
+        LiveStep: {
+            /** Seq */
+            seq: number;
+            /** Text */
+            text: string;
+            /** Ts */
+            ts?: string | null;
+        };
+        /**
+         * LiveStepFrame
+         * @description SSE `event: step` payload (documentation for the frontend; not an API response).
+         */
+        LiveStepFrame: {
+            /**
+             * Live
+             * @constant
+             */
+            live: "step";
+            /** Run Id */
+            run_id: number;
+            /** Task Id */
+            task_id: number | null;
+            /** Agent Id */
+            agent_id: number | null;
+            /** Seq */
+            seq: number;
+            /** Type */
+            type: string;
+            /** Tool Name */
+            tool_name: string | null;
+            /** Text */
+            text: string | null;
+            /** Tokens */
+            tokens: number | null;
+            /** Ts */
+            ts: string;
         };
         /** PauseIn */
         PauseIn: {
@@ -944,6 +1065,42 @@ export interface components {
              * @default false
              */
             cancel_running: boolean;
+        };
+        /** PipelineProject */
+        PipelineProject: {
+            /** Project Id */
+            project_id: number;
+            /** Project Name */
+            project_name: string | null;
+            /** Tasks */
+            tasks: components["schemas"]["PipelineTask"][];
+        };
+        /** PipelineTask */
+        PipelineTask: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            status: components["schemas"]["TaskStatus"];
+            /** Stages */
+            stages: components["schemas"]["Stage"][];
+            /** Review Round */
+            review_round: number;
+            /** Check Attempts */
+            check_attempts: number;
+            /** Retries */
+            retries: number;
+            /** Model */
+            model: string | null;
+            /** Assigned Agent Id */
+            assigned_agent_id: number | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /** PlanCreate */
         PlanCreate: {
@@ -1107,6 +1264,27 @@ export interface components {
          * @enum {string}
          */
         ProviderKind: "claude_code" | "api";
+        /** RecentRun */
+        RecentRun: {
+            /** Run Id */
+            run_id: number;
+            kind: components["schemas"]["RunKind"];
+            /** Task Id */
+            task_id: number | null;
+            /** Task Title */
+            task_title: string | null;
+            status: components["schemas"]["RunStatus"];
+            /** Verdict */
+            verdict: string | null;
+            /** Summary */
+            summary: string;
+            /** Tokens */
+            tokens: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Finished At */
+            finished_at: string | null;
+        };
         /**
          * Risk
          * @enum {string}
@@ -1271,6 +1449,18 @@ export interface components {
             model: string;
             /** Started At */
             started_at: string | null;
+        };
+        /** Stage */
+        Stage: {
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "done" | "running" | "waiting" | "failed" | "pending" | "skipped" | "cancelled";
         };
         /**
          * StepType
@@ -2456,13 +2646,14 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Successful Response */
+            /** @description `event: event` frames carry an EventOut; `event: step` frames (no id) carry a LiveStepFrame for each trace step of a running run. */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "text/event-stream": unknown;
+                    "application/json": components["schemas"]["LiveStepFrame"];
                 };
             };
             /** @description Validation Error */
@@ -2738,6 +2929,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_activity_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityOverview"];
                 };
             };
         };

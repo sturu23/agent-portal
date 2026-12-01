@@ -74,6 +74,14 @@ async def publish(events: list[Event]) -> None:
         log.warning("event publish failed (%s); clients will replay from DB", exc)
 
 
+async def publish_live(payload: dict[str, Any]) -> None:
+    """Ephemeral message on the live feed (e.g. a trace step): not stored, no event id."""
+    try:
+        await get_redis().publish(EVENTS_CHANNEL, json.dumps(payload, default=str))
+    except Exception as exc:  # noqa: BLE001 — best effort
+        log.debug("live publish failed: %s", exc)
+
+
 async def commit(session: AsyncSession) -> None:
     """Commit the session, then publish events emitted in it."""
     pending: list[Event] = session.info.pop(_PENDING, [])

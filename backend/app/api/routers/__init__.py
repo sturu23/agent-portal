@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.routers import (
     accounts,
+    activity,
     agents,
     approvals,
     events,
@@ -27,5 +28,6 @@ def register(api: APIRouter) -> None:
         events,
         approvals,
         plans,
+        activity,
     ):
         api.include_router(module.router)

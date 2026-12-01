@@ -18,8 +18,8 @@ from app.core.events import commit, emit
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus
-from app.db.models import Agent, Plan, Project, Run, RunStep, Task
-from app.worker.runner import HEARTBEAT_S, LEASE_S, record_usage
+from app.db.models import Agent, Plan, Project, Run, Task
+from app.worker.runner import HEARTBEAT_S, LEASE_S, record_step, record_usage
 
 log = logging.getLogger("worker.planner")
 
@@ -137,19 +137,8 @@ async def execute(
 
     async def on_step(step: Step) -> None:
         nonlocal seq
-        async with sm() as s:
-            seq += 1
-            s.add(
-                RunStep(
-                    run_id=run_id,
-                    seq=seq,
-                    type=step.type,
-                    tool_name=step.tool_name,
-                    input_excerpt=step.input_excerpt,
-                    output_excerpt=step.output_excerpt,
-                )
-            )
-            await s.commit()
+        seq += 1
+        await record_step(sm, run_id, seq, step)
 
     async def never() -> bool:
         return False

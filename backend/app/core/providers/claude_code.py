@@ -146,6 +146,7 @@ class StreamParser:
         self.session_id: str | None = None
         self.rate_limit: RateLimit | None = None
         self.final: dict[str, Any] | None = None
+        self._msg_usage: dict[str, Usage] = {}  # per API message (blocks repeat its usage)
 
     def feed(self, line: str) -> list[Step]:
         try:
@@ -176,7 +177,32 @@ class StreamParser:
             self.final = obj
         return []
 
+    def _running_usage(self, message: dict[str, Any]) -> Usage | None:
+        u = message.get("usage")
+        if not isinstance(u, dict):
+            return None
+        self._msg_usage[str(message.get("id") or len(self._msg_usage))] = Usage(
+            input=int(u.get("input_tokens") or 0),
+            output=int(u.get("output_tokens") or 0),
+            cache_read=int(u.get("cache_read_input_tokens") or 0),
+            cache_write=int(u.get("cache_creation_input_tokens") or 0),
+        )
+        vals = self._msg_usage.values()
+        return Usage(
+            input=sum(x.input for x in vals),
+            output=sum(x.output for x in vals),
+            cache_read=sum(x.cache_read for x in vals),
+            cache_write=sum(x.cache_write for x in vals),
+        )
+
     def _assistant(self, obj: dict[str, Any]) -> list[Step]:
+        steps = self._assistant_steps(obj)
+        usage = self._running_usage(obj.get("message") or {})
+        for s in steps:
+            s.usage = usage
+        return steps
+
+    def _assistant_steps(self, obj: dict[str, Any]) -> list[Step]:
         steps = []
         for block in (obj.get("message") or {}).get("content") or []:
             if not isinstance(block, dict):

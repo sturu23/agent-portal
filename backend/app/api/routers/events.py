@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.core.event_stream import event_stream
 from app.db.models import Event
+from app.schemas.activity import LiveStepFrame
 
 router = APIRouter(prefix="/events", tags=["events"])
 
@@ -31,7 +32,14 @@ class EventOut(BaseModel):
 @router.get(
     "/stream",
     response_class=StreamingResponse,
-    responses={200: {"content": {"text/event-stream": {}}}},
+    responses={
+        200: {
+            "model": LiveStepFrame,
+            "content": {"text/event-stream": {}},
+            "description": "`event: event` frames carry an EventOut; `event: step` frames "
+            "(no id) carry a LiveStepFrame for each trace step of a running run.",
+        }
+    },
 )
 async def stream_events(
     after_id: int | None = Query(default=None, description="Replay events after this id"),

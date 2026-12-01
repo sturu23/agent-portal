@@ -3,12 +3,13 @@
 import { type QueryClient } from "@tanstack/react-query";
 import { useSyncExternalStore } from "react";
 
-import { api, type PortalEvent } from "@/lib/api";
+import { type ActivityOverview, api, type LiveStepFrame, type PortalEvent } from "@/lib/api";
 
 export type LiveStatus = "connecting" | "live" | "reconnecting";
 
 const FEED_KEY = ["events", "all"] as const;
 const FEED_MAX = 200;
+export const ACTIVITY_KEY = ["activity", "overview"] as const;
 
 let status: LiveStatus = "connecting";
 const listeners = new Set<() => void>();
@@ -39,6 +40,9 @@ export function connectLiveEvents(qc: QueryClient): () => void {
     qc.setQueryData<PortalEvent[]>(FEED_KEY, (old) =>
       old && !old.some((x) => x.id === e.id) ? [e, ...old].slice(0, FEED_MAX) : old,
     );
+    if (["task.", "run.", "checks.", "review.", "merge.", "approval.", "plan.", "agent."].some((p) => e.type.startsWith(p))) {
+      qc.invalidateQueries({ queryKey: ["activity"] });
+    }
     const pipeline = ["checks.", "review.", "merge.", "env.", "approval.", "plan."];
     if (pipeline.some((p) => e.type.startsWith(p))) {
       qc.invalidateQueries({ queryKey: ["tasks"] });
@@ -52,6 +56,27 @@ export function connectLiveEvents(qc: QueryClient): () => void {
     }
     if (e.type.startsWith("run.") || e.type.startsWith("worker.")) {
       qc.invalidateQueries({ queryKey: ["worker"] });
+    }
+  });
+  // Trace steps of running runs (ephemeral frames, no event id): patch the Activity page
+  // in place and refresh an open trace at most every 2 s.
+  const lastTraceRefresh = new Map<number, number>();
+  source.addEventListener("step", (msg) => {
+    const f = JSON.parse((msg as MessageEvent<string>).data) as LiveStepFrame;
+    qc.setQueryData<ActivityOverview>(ACTIVITY_KEY, (old) =>
+      old && {
+        ...old,
+        agents: old.agents.map((a) => {
+          if (a.current?.run_id !== f.run_id) return a;
+          const steps = f.text ? [...a.steps, { seq: f.seq, text: f.text, ts: f.ts }].slice(-3) : a.steps;
+          return { ...a, steps, current: { ...a.current, tokens: f.tokens ?? a.current.tokens } };
+        }),
+      },
+    );
+    const now = Date.now();
+    if (now - (lastTraceRefresh.get(f.run_id) ?? 0) > 2_000) {
+      lastTraceRefresh.set(f.run_id, now);
+      qc.invalidateQueries({ queryKey: ["run", f.run_id] });
     }
   });
   return () => source.close();

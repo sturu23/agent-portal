@@ -69,6 +69,10 @@ async def event_stream(
                 payload = json.loads(msg["data"])
             except (TypeError, json.JSONDecodeError):
                 continue
+            if isinstance(payload, dict) and payload.get("live"):
+                # Ephemeral (trace step): own SSE event name, no id -> Last-Event-ID unchanged.
+                yield f"event: {payload['live']}\ndata: {json.dumps(payload, default=str)}\n\n"
+                continue
             if payload.get("id") in seen or (payload.get("id") or 0) <= start:
                 continue
             seen.append(payload["id"])
