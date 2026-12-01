@@ -452,3 +452,20 @@ async def test_worker_status_and_run_detail_api(client, session, project_id, dev
     detail = (await client.get(f"/api/runs/{runs[0]['id']}")).json()
     assert [s["seq"] for s in detail["steps"]] == [1, 2] and "+hi" in detail["diff"]
     assert (await client.get("/api/runs/999")).status_code == 404
+
+
+async def test_pause_is_logged_once_with_reason(client, session, caplog, monkeypatch):
+    import logging
+
+    # alembic's fileConfig (test schema setup) disables loggers that existed before it ran
+    monkeypatch.setattr(logging.getLogger("worker"), "disabled", False)
+    caplog.set_level(logging.INFO, logger="worker")
+    await client.post("/api/worker/pause", json={"reason": "Claude 7-day usage 88%"})
+    w = Worker(lambda: FakeProvider(), get_sessionmaker())
+    for _ in range(3):
+        await w.tick()
+    paused = [r for r in caplog.records if "worker paused" in r.getMessage()]
+    assert len(paused) == 1 and "Claude 7-day usage 88%" in paused[0].getMessage()
+    await client.post("/api/worker/resume")
+    await w.tick()
+    assert any(r.getMessage() == "worker resumed" for r in caplog.records)

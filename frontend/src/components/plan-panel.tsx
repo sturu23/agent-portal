@@ -1,7 +1,7 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, RotateCcw, Sparkles, X } from "lucide-react";
+import { Check, CircleCheck, CircleX, Clock, Loader2, RotateCcw, Sparkles, X } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
+import { WorkerPausedBanner } from "@/components/worker-paused-banner";
 import { api, type Plan, type PlanBody } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
+import { cn } from "@/lib/utils";
 
 /** Mirrors the default router rules (Settings → router) for a preview; the worker decides. */
 function previewModel(complexity: number, risk: string): string {
@@ -163,7 +165,65 @@ function PlanReview({ plan }: { plan: Plan }) {
   );
 }
 
-/** Goal box + the project's plans, newest first (the one waiting for me on top). */
+function PlanStatusLine({ plan, paused }: { plan: Plan; paused: boolean }) {
+  const qc = useQueryClient();
+  const retry = useMutation({
+    mutationFn: () => api.plans.retry(plan.id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["plans"] }),
+    onError: (e) => toast.error(e.message),
+  });
+  const n = ((plan.plan ?? {}) as PlanBody).tasks?.length ?? 0;
+  const box = "flex flex-wrap items-center gap-2 rounded-md border px-3 py-2 text-sm";
+  switch (plan.status) {
+    case "queued":
+      return (
+        <div className={cn(box, paused ? "border-amber-700/60 text-amber-300" : "text-muted-foreground")}>
+          <Clock className="size-4" />
+          {paused
+            ? "Waiting: the worker is paused, planning starts when it resumes."
+            : "Queued: the CTO starts in a moment…"}
+        </div>
+      );
+    case "planning":
+      return (
+        <div className={cn(box, "border-violet-700/60 text-violet-200")}>
+          <Loader2 className="size-4 animate-spin" /> The CTO is planning… (usually 1–3 minutes)
+        </div>
+      );
+    case "pending_approval":
+      return (
+        <div className={cn(box, "border-emerald-700/60 text-emerald-300")}>
+          <CircleCheck className="size-4" /> Plan ready: {n} tasks. Review it below and approve to start the team.
+        </div>
+      );
+    case "approved":
+      return (
+        <div className={cn(box, "text-emerald-300")}>
+          <CircleCheck className="size-4" /> Plan approved: {n} tasks created. Follow them on the Board tab
+          {paused && <span className="text-amber-300"> (worker paused: nothing runs until it resumes)</span>}.
+        </div>
+      );
+    case "failed":
+      return (
+        <div className={cn(box, "border-red-800/60 text-red-300")}>
+          <CircleX className="size-4" /> Planning failed: {plan.error ?? "unknown error"}
+          <Button size="sm" variant="outline" className="ml-auto" disabled={retry.isPending} onClick={() => retry.mutate()}>
+            <RotateCcw className="size-3.5" /> Try again
+          </Button>
+        </div>
+      );
+    case "rejected":
+      return (
+        <div className={cn(box, "text-muted-foreground")}>
+          <CircleX className="size-4" /> Plan rejected. Give a new goal, or reject with a note to re-plan.
+        </div>
+      );
+    default:
+      return null;
+  }
+}
+
+/** Goal box + planning status + the project's plans, newest first. */
 export function PlanPanel({ projectId }: { projectId: number }) {
   const qc = useQueryClient();
   const [goal, setGoal] = useState("");
@@ -173,6 +233,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
     refetchInterval: (q) =>
       q.state.data?.some((p) => p.status === "queued" || p.status === "planning") ? 4_000 : false,
   });
+  const worker = useQuery({ queryKey: ["worker"], queryFn: api.worker.status, refetchInterval: 15_000 });
   const create = useMutation({
     mutationFn: () => api.plans.create(projectId, goal),
     onSuccess: () => {
@@ -184,29 +245,46 @@ export function PlanPanel({ projectId }: { projectId: number }) {
   });
 
   const list = plans.data ?? [];
-  const busy = list.some((p) => ["queued", "planning", "pending_approval"].includes(p.status));
+  const latest = list[0];
+  const paused = !!worker.data?.paused;
   return (
     <div className="space-y-4">
-      <Card>
+      <WorkerPausedBanner />
+      <Card className="border-primary/40">
         <CardHeader>
-          <CardTitle className="text-sm">New goal</CardTitle>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Sparkles className="size-5 text-violet-400" /> Give the CTO a goal
+          </CardTitle>
+          <p className="text-sm text-muted-foreground">
+            Describe what you want built. The CTO reads the repo, splits it into tasks for the team and
+            shows you the plan. Nothing runs until you approve it.
+          </p>
         </CardHeader>
-        <CardContent className="space-y-2">
+        <CardContent className="space-y-3">
           <Textarea
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
-            placeholder="What should the team build? e.g. “Add user accounts with email login and a profile page.”"
-            rows={3}
+            placeholder={
+              "e.g. Build a small web app that reads Georgian text aloud.\n- FastAPI backend with edge-tts\n- One simple page: paste text, press play"
+            }
+            rows={6}
+            className="text-sm"
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && goal.trim()) create.mutate();
+            }}
           />
-          <div className="flex items-center gap-3">
-            <Button disabled={!goal.trim() || create.isPending} onClick={() => create.mutate()}>
-              <Sparkles className="size-4" /> Plan it
+          <div className="flex flex-wrap items-center gap-3">
+            <Button size="lg" disabled={!goal.trim() || create.isPending} onClick={() => create.mutate()}>
+              {create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
+              Start planning
             </Button>
-            {busy && <span className="text-xs text-muted-foreground">A plan is already in progress below.</span>}
+            <span className="text-xs text-muted-foreground">Ctrl+Enter</span>
           </div>
+          {latest && <PlanStatusLine plan={latest} paused={paused} />}
         </CardContent>
       </Card>
       {plans.isError && <ErrorBox error={plans.error} />}
+      {list.length > 0 && <h3 className="pt-2 text-sm font-semibold">Plans</h3>}
       {list.map((p) => (
         <PlanReview key={p.id} plan={p} />
       ))}

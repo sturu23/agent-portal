@@ -94,6 +94,7 @@ class Worker:
         self.sm = sm
         self.running: dict[int, asyncio.Task[None]] = {}  # task_id -> asyncio task
         self.active_run_ids: set[int] = set()
+        self._pause_logged: str | None = None
 
     async def startup(self) -> list[int]:
         async with self.sm() as s:
@@ -106,14 +107,25 @@ class Worker:
 
     async def _paused(self, s: AsyncSession) -> bool:
         w = await get_setting(s, "workers")
-        if not w.get("paused"):
-            return False
+        paused = bool(w.get("paused"))
         until = w.get("paused_until")
-        if until and datetime.now(UTC) >= datetime.fromisoformat(until):
+        if paused and until and datetime.now(UTC) >= datetime.fromisoformat(until):
             await control.resume_workers(s, actor="system", note="pause window ended")
             await commit(s)
-            return False
-        return True
+            paused = False
+        # Log pause changes once (a paused worker is otherwise silent in the logs).
+        state = (
+            f"{w.get('paused_reason') or 'paused'} (until {until or 'you resume'})"
+            if paused
+            else None
+        )
+        if state != self._pause_logged:
+            if state:
+                log.warning("worker paused, no new work starts: %s", state)
+            elif self._pause_logged is not None:
+                log.info("worker resumed")
+            self._pause_logged = state
+        return paused
 
     async def tick(self) -> list[asyncio.Task[None]]:
         """Start as many ready runs as there are free slots. Returns the started tasks."""

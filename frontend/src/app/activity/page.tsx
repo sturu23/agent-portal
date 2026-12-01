@@ -11,6 +11,7 @@ import { formatDuration, ModelBadge, StatusBadge } from "@/components/task-bits"
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
+import { WorkerPausedBanner } from "@/components/worker-paused-banner";
 import { api, type AgentActivity, type PipelineTask, type PortalEvent } from "@/lib/api";
 import { formatTokens, timeAgo } from "@/lib/format";
 import { ACTIVITY_KEY, type LiveStatus, useLiveStatus } from "@/lib/live-events";
@@ -347,6 +348,7 @@ export default function ActivityPage() {
       />
       {overview.isPending && <LoadingRows rows={4} />}
       {overview.isError && <ErrorBox error={overview.error} />}
+      <WorkerPausedBanner className="mb-6" />
       {overview.data && (
         <div className="space-y-8">
           <section>
