@@ -21,7 +21,7 @@ from app.core.providers.base import Provider
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import planner, runner
+from app.worker import pipeline, planner
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
@@ -178,7 +178,7 @@ class Worker:
 
     async def _execute(self, provider: Provider, task_id: int) -> None:
         try:
-            await runner.execute(self.sm, provider, task_id, self.active_run_ids)
+            await pipeline.execute(self.sm, provider, task_id, self.active_run_ids)
         except Exception:
             log.exception("run of task %s crashed", task_id)
         finally:

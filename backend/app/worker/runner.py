@@ -1,7 +1,7 @@
-"""One run of one task: claim → provider run → finalize (spec 5, Phase 2 pipeline).
+"""Developer runs: claim → provider run → finalize (spec 5), plus shared run helpers.
 
-Phase 2 pipeline: developer run only. Success → commit to the task branch → task `done`
-(branch kept for review; checks, review and merge arrive in Phase 3).
+Success → commit to the task branch → `checks` (app.worker.pipeline takes it from there:
+checks → review → my approval → merge). No changes at all → `done` directly.
 """
 
 import asyncio
@@ -9,6 +9,7 @@ import contextlib
 import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -154,6 +155,7 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             task.id,
             slugify(task.title),
             project.default_branch,
+            branch=task.branch,
         )
     except git_ops.RepoError as e:
         task_core.change_status(session, task, S.BLOCKED, actor="system", reason=str(e))
@@ -344,7 +346,15 @@ def record_usage(run: Run, result: RunResult) -> None:
 async def _run_and_finalize(
     sm: async_sessionmaker[AsyncSession], provider: Provider, c: Claim
 ) -> None:
+    result = await run_agent(sm, provider, c)
+    async with sm() as session:
+        await finalize(session, c, result)
 
+
+async def run_agent(
+    sm: async_sessionmaker[AsyncSession], provider: Provider, c: Claim
+) -> RunResult:
+    """Run the provider for a claimed run: trace steps, cancel polling, lease heartbeat."""
     seq = 0
     step_lock = asyncio.Lock()
 
@@ -386,9 +396,20 @@ async def _run_and_finalize(
         beat.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await beat
+    return result
 
-    async with sm() as session:
-        await finalize(session, c, result)
+
+async def finish_without_changes(session: AsyncSession, task: Task, actor: str) -> None:
+    """Nothing to merge (e.g. research or an already-done change): done, branch removed."""
+    project = await session.get(Project, task.project_id)
+    task_core.change_status(session, task, S.DONE, actor=actor, reason="no code changes")
+    if project is not None and task.worktree_path:
+        await git_ops.remove_worktree(
+            project.repo_path, Path(task.worktree_path), delete_branch=task.branch
+        )
+        task.worktree_path = None
+    await session.flush()
+    await task_core.promote_dependents(session, task.id)
 
 
 async def _agent_failed(
@@ -452,9 +473,12 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     actor = c.agent_key
     if S(task.status) == S.IN_PROGRESS:
         if outcome == Outcome.SUCCEEDED:
-            task_core.change_status(session, task, S.DONE, actor=actor)
-            await session.flush()
-            await task_core.promote_dependents(session, task.id)
+            task.feedback, task.feedback_kind = None, None
+            task.merge_approved_at = None  # new code needs a new approval
+            if run.diff:
+                task_core.change_status(session, task, S.CHECKS, actor=actor)
+            else:
+                await finish_without_changes(session, task, actor)
         elif outcome == Outcome.CANCELLED:
             target = S.CANCELLED if cancel_then == "cancel_task" else S.BLOCKED
             if target == S.CANCELLED:

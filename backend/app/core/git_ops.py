@@ -74,6 +74,17 @@ class Worktree:
 
 
 INSTRUCTION_FILES = ("CLAUDE.md", "AGENTS.md")
+# Check byproducts and dependency links that must never land on a task branch.
+NEVER_COMMIT = tuple(
+    f":(exclude,glob){p}"
+    for p in (
+        "**/node_modules",  # the link itself
+        "**/node_modules/**",
+        "**/__pycache__/**",
+        "**/.pytest_cache/**",
+        "**/.ruff_cache/**",
+    )
+)
 
 
 def foreign_instruction_files(root: Path) -> list[Path]:
@@ -107,10 +118,19 @@ async def _worktree_path(root: Path, project_slug: str, name: str) -> Path:
 
 
 async def ensure_worktree(
-    repo: str, root: Path, project_slug: str, task_id: int, slug: str, base_branch: str
+    repo: str,
+    root: Path,
+    project_slug: str,
+    task_id: int,
+    slug: str,
+    base_branch: str,
+    branch: str | None = None,
 ) -> Worktree:
-    """Create (or reuse) the task's worktree on branch task/<id>-<slug>. Never touches main."""
-    branch = task_branch(task_id, slug)
+    """Create (or reuse) the task's worktree on branch task/<id>-<slug>. Never touches main.
+
+    `branch`: the task's existing branch (kept even if the title changed since).
+    """
+    branch = branch or task_branch(task_id, slug)
     path = await _worktree_path(root, project_slug, f"task-{task_id}")
 
     if path.exists():
@@ -135,7 +155,7 @@ async def commit_all(wt: Worktree, message: str) -> str | None:
     code, current, _ = await _git(wt.path, "symbolic-ref", "--quiet", "--short", "HEAD")
     if code != 0 or current != wt.branch:
         raise RepoError(f"refusing to commit: worktree is on '{current}', not '{wt.branch}'")
-    await _git(wt.path, "add", "-A", limit_s=60)
+    await _git(wt.path, "add", "-A", "--", ".", *NEVER_COMMIT, limit_s=60)
     code, _, _ = await _git(wt.path, "diff", "--cached", "--quiet")
     if code == 0:
         return None  # nothing to commit
@@ -170,8 +190,16 @@ async def detached_checkout(repo: str, root: Path, project_slug: str, name: str,
 
 async def remove_worktree(repo: str, path: Path, *, delete_branch: str | None = None) -> None:
     """Remove a worktree (and optionally its branch). Missing worktrees are fine."""
+    from app.core.envs import remove_links  # dependency links must not be followed
+
+    await asyncio.to_thread(remove_links, path)
     await _git(Path(repo), "worktree", "remove", "--force", str(path), limit_s=60)
     await asyncio.to_thread(shutil.rmtree, path, True)  # leftovers (ignore_errors=True)
     await _git(Path(repo), "worktree", "prune")
     if delete_branch:
         await _git(Path(repo), "branch", "-D", delete_branch)
+
+
+async def rev_parse(cwd: Path, ref: str) -> str | None:
+    code, sha, _ = await _git(cwd, "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}")
+    return sha if code == 0 and sha else None

@@ -20,11 +20,14 @@ class CmdResult:
     timed_out: bool = False
 
 
-def _run(args: list[str], cwd: str | None, limit_s: float) -> CmdResult:
+def _run(
+    args: list[str], cwd: str | None, limit_s: float, env: dict[str, str] | None = None
+) -> CmdResult:
     try:
         p = subprocess.run(  # noqa: S603  (args are built by our code, never shell=True)
             args,
             cwd=cwd,
+            env=env,
             capture_output=True,
             timeout=limit_s,
             stdin=subprocess.DEVNULL,
@@ -41,8 +44,13 @@ def _run(args: list[str], cwd: str | None, limit_s: float) -> CmdResult:
     )
 
 
-async def run_cmd(args: list[str], cwd: str | Path | None = None, limit_s: float = 15) -> CmdResult:
-    return await asyncio.to_thread(_run, args, str(cwd) if cwd else None, limit_s)
+async def run_cmd(
+    args: list[str],
+    cwd: str | Path | None = None,
+    limit_s: float = 15,
+    env: dict[str, str] | None = None,
+) -> CmdResult:
+    return await asyncio.to_thread(_run, args, str(cwd) if cwd else None, limit_s, env)
 
 
 EOF = object()

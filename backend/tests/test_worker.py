@@ -1,5 +1,4 @@
 import asyncio
-from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -8,69 +7,16 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import control, router
+from app.core import control
 from app.core.events import commit
 from app.core.proc import run_cmd
-from app.core.providers.base import Outcome, RateLimit, RunRequest, RunResult, Step, Usage
+from app.core.providers.base import Outcome, RateLimit
 from app.core.settings_store import get_setting, set_setting
-from app.db.enums import RunKind, RunStatus, StepType, TaskStatus
+from app.db.enums import RunKind, RunStatus, TaskStatus
 from app.db.models import Account, Agent, Event, Run, RunStep, Task
 from app.db.session import get_sessionmaker
 from app.worker.engine import ProviderUnavailable, Worker
-
-DONE_RESULT = {
-    "status": "done",
-    "summary": "Added hello.txt",
-    "files_changed": ["hello.txt"],
-    "next_steps": [],
-    "knowledge_notes": "Created hello.txt as requested.",
-}
-
-
-@dataclass
-class FakeProvider:
-    """Scripted provider. Writes `write_file` into the worktree, emits two steps."""
-
-    outcome: Outcome = Outcome.SUCCEEDED
-    result: dict | None = field(default_factory=lambda: dict(DONE_RESULT))
-    error: str | None = None
-    write_file: str | None = "hello.txt"
-    rate_limit: RateLimit | None = None
-    wait_for_cancel: bool = False
-    crash: bool = False
-    complexity: int = 3
-    requests: list[RunRequest] = field(default_factory=list)
-    helper_requests: list[RunRequest] = field(default_factory=list)
-
-    kind = "claude_code"
-
-    async def run(self, req, on_step, should_cancel) -> RunResult:
-        if req.result_schema is router.CLASSIFY_SCHEMA:
-            self.helper_requests.append(req)
-            score = {"status": "done", "complexity": self.complexity, "risk": "medium"}
-            return RunResult(outcome=Outcome.SUCCEEDED, result={**score, "reason": "test"})
-        self.requests.append(req)
-        if self.crash:
-            raise RuntimeError("boom")
-        await on_step(Step(StepType.SYSTEM, input_excerpt="init"))
-        if self.write_file:
-            (Path(req.cwd) / self.write_file).write_text("hi\n", encoding="utf-8")
-        await on_step(Step(StepType.TOOL_USE, tool_name="Write", input_excerpt="hello.txt"))
-        if self.wait_for_cancel:
-            for _ in range(200):
-                if await should_cancel():
-                    return RunResult(outcome=Outcome.CANCELLED, error="cancelled")
-                await asyncio.sleep(0.05)
-        return RunResult(
-            outcome=self.outcome,
-            error=self.error,
-            result=self.result if self.outcome != Outcome.PROVIDER_ERROR else None,
-            usage=Usage(input=100, output=50, cache_read=1000, cache_write=200),
-            cost_usd=Decimal("0.0012"),
-            num_turns=3,
-            tool_calls=1,
-            rate_limit=self.rate_limit,
-        )
+from tests.fakes import FakeProvider
 
 
 @pytest.fixture(autouse=True)
@@ -117,7 +63,7 @@ async def _get(session, model, id_):
     return await session.get(model, id_)
 
 
-async def test_success_commits_to_task_branch_and_marks_done(
+async def test_success_commits_to_task_branch_then_checks(
     client, session, project_id, dev_id, git_repo, worktree_root
 ):
     tid = await _task(client, project_id, dev_id, complexity=None, risk=None)
@@ -125,7 +71,7 @@ async def test_success_commits_to_task_branch_and_marks_done(
     await _tick(provider)
 
     task = await _get(session, Task, tid)
-    assert task.status == TaskStatus.DONE
+    assert task.status == TaskStatus.CHECKS  # developer done; the pipeline continues
     assert len(provider.helper_requests) == 1 and provider.helper_requests[0].tools == []
     assert task.branch == f"task/{tid}-add-hello"
     assert Path(task.worktree_path).parent.parent == worktree_root.resolve()
@@ -159,13 +105,13 @@ async def test_success_commits_to_task_branch_and_marks_done(
     assert "run.started" in types and "run.finished" in types
 
 
-async def test_dependent_is_promoted_and_runs_next(client, session, project_id, dev_id):
+async def test_dependent_waits_for_merge(client, session, project_id, dev_id):
     a = await _task(client, project_id, dev_id, "A")
     b = await _task(client, project_id, dev_id, "B", depends_on=[a])
     await _tick(FakeProvider())
-    assert (await _get(session, Task, b)).status == TaskStatus.READY
-    await _tick(FakeProvider(write_file="b.txt"))
-    assert (await _get(session, Task, b)).status == TaskStatus.DONE
+    assert (await _get(session, Task, a)).status == TaskStatus.CHECKS
+    # merge first: B waits until A is merged (done), not just coded
+    assert (await _get(session, Task, b)).status == TaskStatus.BACKLOG
 
 
 async def test_rerun_reuses_worktree(client, session, project_id, dev_id):
@@ -176,7 +122,7 @@ async def test_rerun_reuses_worktree(client, session, project_id, dev_id):
     assert task.fail_count_by_model == {"claude-sonnet-5-5": 1}
     await _tick(FakeProvider(write_file="other.txt"))
     task = await _get(session, Task, tid)
-    assert task.status == TaskStatus.DONE
+    assert task.status == TaskStatus.CHECKS
     runs = (await session.scalars(select(Run).where(Run.task_id == tid).order_by(Run.id))).all()
     assert [r.status for r in runs] == [RunStatus.FAILED, RunStatus.SUCCEEDED]
     assert set(runs[1].files_changed) == {"hello.txt", "other.txt"}  # first run's work kept
@@ -283,7 +229,7 @@ async def test_usage_threshold_pauses_until_reset_then_resumes(client, session, 
     rl = RateLimit(status="allowed", five_hour_pct=20, seven_day_pct=86, seven_day_resets_at=reset)
     tid = await _task(client, project_id, dev_id)
     await _tick(FakeProvider(rate_limit=rl))
-    assert (await _get(session, Task, tid)).status == TaskStatus.DONE  # the run itself finished
+    assert (await _get(session, Task, tid)).status == TaskStatus.CHECKS  # the run finished
 
     w = await get_setting(session, "workers")
     assert w["paused"] and "7-day usage 86% ≥ 85%" in w["paused_reason"]
@@ -298,12 +244,14 @@ async def test_usage_threshold_pauses_until_reset_then_resumes(client, session, 
     await _tick(p)
     assert p.requests == []
 
-    # window over: auto-resume and run
+    # window over: auto-resume and run (first task out of the way: it would go first)
+    assert (await client.post(f"/api/tasks/{tid}/cancel")).json()["status"] == "cancelled"
+    w = await get_setting(session, "workers")
     w["paused_until"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
     await set_setting(session, "workers", w)
     await session.commit()
     await _tick(p)
-    assert (await _get(session, Task, t2)).status == TaskStatus.DONE
+    assert (await _get(session, Task, t2)).status == TaskStatus.CHECKS
     assert not (await get_setting(session, "workers"))["paused"]
 
 

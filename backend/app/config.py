@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # Empty = %LOCALAPPDATA%\AgentPortal\worktrees. Must NOT be inside a folder with a
     # CLAUDE.md/AGENTS.md (e.g. this repo): Claude Code loads those from parent folders.
     worktree_root: str = ""
+    # Per-project dependency environments for the checks (venv, node_modules), outside
+    # any repo. Empty = next to the worktree root (%LOCALAPPDATA%\AgentPortal\envs).
+    env_root: str = ""
     run_dir: str = "./.run"
 
     # Claude Code CLI
@@ -77,6 +80,11 @@ class Settings(BaseSettings):
             return self.resolve_path(self.worktree_root.strip())
         base = os.environ.get("LOCALAPPDATA") or str(Path.home() / ".local" / "share")
         return Path(base) / "AgentPortal" / "worktrees"
+
+    def env_root_path(self) -> Path:
+        if self.env_root.strip():
+            return self.resolve_path(self.env_root.strip())
+        return self.worktree_root_path().parent / "envs"
 
 
 @lru_cache

@@ -10,7 +10,7 @@ from app.core import tasks as core
 from app.core.errors import DomainError
 from app.core.events import commit
 from app.core.statuses import ACTIVE, InvalidTransition
-from app.db.enums import TaskStatus
+from app.db.enums import RunStatus, TaskStatus
 from app.db.models import Project, Run, Task, TaskDependency
 from app.schemas.tasks import RunOut, TaskCreate, TaskOut, TaskTransition, TaskUpdate
 
@@ -129,7 +129,7 @@ async def transition_task(
     """Move a task back to backlog or cancel it (not while it is running)."""
     task = await _load(session, task_id, lock=True)
     try:
-        core.user_transition(session, task, body.status)
+        await core.user_transition(session, task, body.status)
     except (DomainError, InvalidTransition) as e:
         raise http_error(e) from None
     await commit(session)
@@ -143,7 +143,10 @@ async def cancel_task(task_id: int, session: AsyncSession = Depends(get_session)
     task = await _load(session, task_id, lock=True)
     if TaskStatus(task.status) in ACTIVE:
         run_id = await session.scalar(
-            select(Run.id).where(Run.task_id == task.id).order_by(Run.id.desc()).limit(1)
+            select(Run.id)
+            .where(Run.task_id == task.id, Run.status == RunStatus.RUNNING)
+            .order_by(Run.id.desc())
+            .limit(1)
         )
         if run_id is not None:
             await control.request_cancel(session, run_id, then="cancel_task", actor="user")
@@ -151,7 +154,8 @@ async def cancel_task(task_id: int, session: AsyncSession = Depends(get_session)
             await session.refresh(task)
             return await _out(session, task)
     try:
-        core.user_transition(session, task, TaskStatus.CANCELLED)
+        # No agent run in progress (e.g. queued for checks/review): cancel right away.
+        await core.user_transition(session, task, TaskStatus.CANCELLED, idle=True)
     except (DomainError, InvalidTransition) as e:
         raise http_error(e) from None
     await commit(session)

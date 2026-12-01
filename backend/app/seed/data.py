@@ -197,6 +197,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "max_check_attempts": 3,
         "provider_retry_attempts": 3,
         "provider_retry_backoff_s": [10, 60, 300],
+        "check_timeout_s": 900,  # per check command
     },
     "approvals": {
         "approve_plan": True,

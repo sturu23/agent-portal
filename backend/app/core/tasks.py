@@ -8,15 +8,15 @@ from collections.abc import Iterable
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core import dag
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.events import emit
 from app.core.statuses import ACTIVE, assert_transition
-from app.db.enums import MODELS, TaskStatus
-from app.db.models import Agent, Project, Task
+from app.db.enums import MODELS, ApprovalStatus, TaskStatus
+from app.db.models import Agent, Approval, Project, Task
 
 S = TaskStatus
 # Statuses the user may set directly (others are reached through run/cancel or the worker).
@@ -272,15 +272,28 @@ async def schedule_task(session: AsyncSession, task: Task, *, actor: str = "user
         )
 
 
-def user_transition(session: AsyncSession, task: Task, target: TaskStatus) -> None:
-    """Direct status changes allowed from the UI: back to backlog, or cancel (not while running)."""
+async def user_transition(
+    session: AsyncSession, task: Task, target: TaskStatus, *, idle: bool = False
+) -> None:
+    """Direct status changes allowed from the UI: back to backlog, or cancel.
+
+    Not while an agent run is in progress (`idle=True`: the caller checked that no run is
+    running, e.g. a task queued between pipeline stages).
+    """
     if target not in USER_TARGETS:
         raise Invalid(f"status '{target}' can't be set directly; use run or cancel")
-    if TaskStatus(task.status) in ACTIVE:
+    if TaskStatus(task.status) in ACTIVE and not idle:
         raise Invalid("the task is running; cancel its run first")
     task.scheduled = False
     task.retry_at = None
+    task.merge_approved_at = None
     change_status(session, task, target, actor="user")
+    # Gates waiting on this task no longer apply.
+    await session.execute(
+        update(Approval)
+        .where(Approval.task_id == task.id, Approval.status == ApprovalStatus.PENDING)
+        .values(status=ApprovalStatus.REJECTED, note=f"task {target}", decided_at=func.now())
+    )
 
 
 async def promote_dependents(session: AsyncSession, task_id: int) -> list[Task]:
