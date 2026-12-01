@@ -5,6 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { TextSizeSetting } from "@/components/text-size-setting";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
@@ -52,7 +53,7 @@ function SettingCard({ k, value }: { k: string; value: unknown }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="font-mono text-sm">{k}</CardTitle>
+        <CardTitle className="font-mono">{k}</CardTitle>
         <p className="text-xs text-muted-foreground">{DESCRIPTIONS[k]}</p>
       </CardHeader>
       <CardContent className="space-y-2">
@@ -93,9 +94,12 @@ export default function SettingsPage() {
         title="Settings"
         description="Global settings stored in the database. Hosts, ports, paths and secrets live in .env."
       />
+      <div className="mb-6 max-w-xl">
+        <TextSizeSetting />
+      </div>
       {settings.isPending && <LoadingRows rows={4} />}
       {settings.isError && <ErrorBox error={settings.error} />}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2">
         {keys.map((k) => (
           <SettingCard key={`${k}:${JSON.stringify(settings.data?.[k])}`} k={k} value={settings.data?.[k]} />
         ))}

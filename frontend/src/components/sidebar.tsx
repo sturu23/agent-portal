@@ -158,7 +158,7 @@ function NavLinks({ pathname }: { pathname: string | null }) {
             <Icon className="size-4" />
             {label}
             {href === "/approvals" && waiting > 0 && (
-              <span className="ml-auto rounded-full bg-amber-500/20 px-1.5 text-[10px] font-medium text-amber-300">
+              <span className="ml-auto rounded-full bg-amber-500/20 px-1.5 text-[0.8125rem] font-medium text-amber-300">
                 {waiting}
               </span>
             )}

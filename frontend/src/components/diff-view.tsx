@@ -34,7 +34,7 @@ function FileBlock({ f, open: initiallyOpen }: { f: FileDiff; open: boolean }) {
       <button
         type="button"
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-3 py-2 text-left font-mono text-xs hover:bg-accent/40"
+        className="flex w-full items-center gap-2 px-4 py-2.5 text-left font-mono text-xs hover:bg-accent/40"
       >
         {open ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
         <span className="min-w-0 flex-1 truncate">{f.path}</span>
@@ -42,7 +42,7 @@ function FileBlock({ f, open: initiallyOpen }: { f: FileDiff; open: boolean }) {
         <span className="text-red-400">−{f.removed}</span>
       </button>
       {open && (
-        <pre className="overflow-x-auto bg-black/20 py-2 font-mono text-[11px] leading-relaxed">
+        <pre className="whitespace-pre-wrap break-words bg-black/20 py-2 font-mono text-xs leading-normal">
           {f.lines.map((line, i) => (
             <div
               key={i}

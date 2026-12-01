@@ -61,7 +61,7 @@ function ApprovalCard({ a }: { a: Approval }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 space-y-1">
             <div className="flex items-center gap-2">
-              <Badge variant="outline" className="text-[10px]">
+              <Badge variant="outline" className="text-[0.8125rem]">
                 {KIND_LABEL[a.kind] ?? a.kind}
               </Badge>
               <span className="text-xs text-muted-foreground">{timeAgo(a.created_at)}</span>
@@ -88,7 +88,7 @@ function ApprovalCard({ a }: { a: Approval }) {
         {!!p.files_changed?.length && (
           <div className="flex flex-wrap gap-1.5">
             {p.files_changed.map((f) => (
-              <Badge key={f} variant="outline" className="font-mono text-[10px]">
+              <Badge key={f} variant="outline" className="font-mono text-[0.8125rem]">
                 {f}
               </Badge>
             ))}
@@ -176,7 +176,7 @@ export default function ApprovalsPage() {
 
       {decided.length > 0 && (
         <>
-          <h2 className="mb-2 mt-8 text-sm font-semibold">Recent decisions</h2>
+          <h2 className="mb-3 mt-10 text-xl font-semibold">Recent decisions</h2>
           <div className="divide-y rounded-lg border text-sm">
             {decided.map((a) => {
               const p = (a.payload ?? {}) as Payload;

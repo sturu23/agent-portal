@@ -77,7 +77,7 @@ export default function AccountsPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">Claude Code CLI</CardTitle>
+            <CardTitle>Claude Code CLI</CardTitle>
             <Badge variant="secondary">default provider</Badge>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -125,7 +125,7 @@ export default function AccountsPage() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-sm">Anthropic API</CardTitle>
+            <CardTitle>Anthropic API</CardTitle>
             <Badge variant="outline">Phase 5</Badge>
           </CardHeader>
           <CardContent className="space-y-3">

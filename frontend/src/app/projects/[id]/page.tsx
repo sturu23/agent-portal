@@ -107,7 +107,7 @@ function ProjectPageInner() {
         <TabsContent value="activity" className="pt-4">
           <Card>
             <CardHeader>
-              <CardTitle className="text-sm">Recent activity</CardTitle>
+              <CardTitle>Recent activity</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {events.data?.length === 0 && <p className="text-muted-foreground">No events yet.</p>}

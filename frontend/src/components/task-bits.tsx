@@ -17,7 +17,7 @@ export const TASK_STATUSES: TaskStatus[] = [
 ];
 
 const STATUS_STYLE: Record<string, string> = {
-  backlog: "border-zinc-600 text-zinc-400",
+  backlog: "border-zinc-500 text-zinc-300",
   ready: "border-sky-600 text-sky-400",
   in_progress: "border-violet-500 bg-violet-500/10 text-violet-300",
   checks: "border-violet-500 text-violet-300",
@@ -26,14 +26,14 @@ const STATUS_STYLE: Record<string, string> = {
   done: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
   blocked: "border-amber-600 bg-amber-500/10 text-amber-400",
   failed: "border-red-600 bg-red-500/10 text-red-400",
-  cancelled: "border-zinc-700 text-zinc-500 line-through",
+  cancelled: "border-zinc-700 text-zinc-400 line-through",
   // plan statuses
   planning: "border-violet-500 bg-violet-500/10 text-violet-300",
   pending_approval: "border-amber-500 text-amber-400",
   approved: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
-  rejected: "border-zinc-600 text-zinc-400",
+  rejected: "border-zinc-500 text-zinc-300",
   // run statuses
-  queued: "border-zinc-600 text-zinc-400",
+  queued: "border-zinc-500 text-zinc-300",
   running: "border-violet-500 bg-violet-500/10 text-violet-300",
   succeeded: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
   timeout: "border-red-600 text-red-400",
@@ -41,7 +41,7 @@ const STATUS_STYLE: Record<string, string> = {
 
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
-    <Badge variant="outline" className={cn("font-mono text-[10px]", STATUS_STYLE[status], className)}>
+    <Badge variant="outline" className={cn("font-mono text-[0.8125rem]", STATUS_STYLE[status], className)}>
       {status.replaceAll("_", " ")}
     </Badge>
   );
@@ -50,7 +50,7 @@ export function StatusBadge({ status, className }: { status: string; className?:
 export function ModelBadge({ model, reason }: { model: string | null | undefined; reason?: string | null }) {
   if (!model) return null;
   return (
-    <Badge variant="secondary" className="font-mono text-[10px]" title={reason ?? undefined}>
+    <Badge variant="secondary" className="font-mono text-[0.8125rem]" title={reason ?? undefined}>
       {shortModel(model)}
     </Badge>
   );

@@ -106,7 +106,7 @@ function StepRow({ s }: { s: RunStep }) {
       <span className={cn("w-24 shrink-0 font-mono", STEP_STYLE[s.type], isError && "text-red-400")}>
         {s.type === "tool_use" ? s.tool_name : s.type.replace("_", " ")}
       </span>
-      <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-[11px] leading-relaxed">
+      <pre className="min-w-0 flex-1 whitespace-pre-wrap break-words font-mono text-xs leading-normal">
         {body}
       </pre>
     </div>
@@ -168,7 +168,7 @@ function RunPanel({ runId }: { runId: number }) {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Result</CardTitle>
+            <CardTitle>Result</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <p>
@@ -200,7 +200,7 @@ function RunPanel({ runId }: { runId: number }) {
             {!!r.files_changed.length && (
               <div className="flex flex-wrap gap-1.5">
                 {r.files_changed.map((f) => (
-                  <Badge key={f} variant="outline" className="font-mono text-[10px]">
+                  <Badge key={f} variant="outline" className="font-mono text-[0.8125rem]">
                     {f}
                   </Badge>
                 ))}
@@ -212,7 +212,7 @@ function RunPanel({ runId }: { runId: number }) {
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b py-3">
-          <CardTitle className="text-sm">Trace ({r.steps.length} steps)</CardTitle>
+          <CardTitle>Trace ({r.steps.length} steps)</CardTitle>
         </CardHeader>
         <CardContent className="max-h-[28rem] divide-y overflow-y-auto p-0">
           {r.steps.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">No steps yet.</p>}
@@ -224,7 +224,7 @@ function RunPanel({ runId }: { runId: number }) {
 
       {r.diff && (
         <div>
-          <h3 className="mb-2 text-sm font-semibold">Diff vs base branch</h3>
+          <h3 className="mb-3 text-lg font-semibold">Diff vs base branch</h3>
           <DiffView diff={r.diff} />
         </div>
       )}
@@ -278,7 +278,7 @@ function TaskPageInner() {
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-sm">Brief</CardTitle>
+            <CardTitle>Brief</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <p className="whitespace-pre-wrap">{t.description || <span className="text-muted-foreground">No description.</span>}</p>
@@ -358,27 +358,27 @@ function TaskPageInner() {
           {t.feedback && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">{FEEDBACK_LABEL[t.feedback_kind ?? ""] ?? "Feedback"}</CardTitle>
+                <CardTitle>{FEEDBACK_LABEL[t.feedback_kind ?? ""] ?? "Feedback"}</CardTitle>
               </CardHeader>
               <CardContent>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{t.feedback}</pre>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">{t.feedback}</pre>
               </CardContent>
             </Card>
           )}
           {t.checks_output && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-sm">Last checks</CardTitle>
+                <CardTitle>Last checks</CardTitle>
               </CardHeader>
               <CardContent>
-                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{t.checks_output}</pre>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">{t.checks_output}</pre>
               </CardContent>
             </Card>
           )}
         </div>
       )}
 
-      <h2 className="mb-2 text-sm font-semibold">Runs</h2>
+      <h2 className="mb-3 text-xl font-semibold">Runs</h2>
       {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">No runs yet.</p>}
       {!!runs.data?.length && (
         <>

@@ -62,7 +62,7 @@ export function PipelineSettings({ project }: { project: Project }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-sm">Pipeline</CardTitle>
+        <CardTitle>Pipeline</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="flex items-center gap-3">

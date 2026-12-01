@@ -180,7 +180,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">Identity</CardTitle>
+          <CardTitle>Identity</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
@@ -212,7 +212,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-sm">System prompt</CardTitle>
+          <CardTitle>System prompt</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1.5">
           <Textarea
@@ -231,7 +231,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Models</CardTitle>
+            <CardTitle>Models</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
@@ -267,7 +267,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Limits</CardTitle>
+            <CardTitle>Limits</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3">
             {LIMITS.map(({ key, label, hint }) => (
@@ -291,7 +291,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Tools</CardTitle>
+            <CardTitle>Tools</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
@@ -319,7 +319,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-sm">Can delegate to</CardTitle>
+            <CardTitle>Can delegate to</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2">
             {others.map((a) => (

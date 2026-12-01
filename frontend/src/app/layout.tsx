@@ -1,13 +1,22 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Self-hosted at build time by next/font (no CDN requests at runtime).
+import { Inter, JetBrains_Mono, Noto_Sans_Georgian } from "next/font/google";
 
 import { Providers } from "@/components/providers";
 import { Sidebar } from "@/components/sidebar";
 
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const inter = Inter({ variable: "--font-inter", subsets: ["latin", "latin-ext"], display: "swap" });
+const georgian = Noto_Sans_Georgian({
+  variable: "--font-georgian",
+  subsets: ["georgian"],
+  display: "swap",
+});
+const mono = JetBrains_Mono({ variable: "--font-jetbrains", subsets: ["latin"], display: "swap" });
+
+// Applies the saved text size (Settings) before first paint, so nothing jumps.
+const TEXT_SIZE_BOOT = `try{var s=localStorage.getItem("portal:text-size");if(s==="small"||s==="large")document.documentElement.dataset.textSize=s}catch(e){}`;
 
 export const metadata: Metadata = {
   title: "Agent Portal",
@@ -16,13 +25,20 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`dark ${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`dark ${inter.variable} ${georgian.variable} ${mono.variable} h-full antialiased`}
+    >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: TEXT_SIZE_BOOT }} />
+      </head>
       <body className="h-full bg-background text-foreground">
         <Providers>
           <div className="flex h-screen overflow-hidden">
             <Sidebar />
             <main className="flex-1 overflow-y-auto">
-              <div className="mx-auto max-w-6xl px-8 py-8">{children}</div>
+              <div className="mx-auto max-w-[1280px] px-10 py-10">{children}</div>
             </main>
           </div>
         </Providers>

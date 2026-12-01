@@ -63,7 +63,7 @@ function PlanReview({ plan }: { plan: Plan }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center justify-between gap-3 text-sm">
+        <CardTitle className="flex items-center justify-between gap-3">
           <span className="min-w-0 truncate">
             Plan #{plan.id}
             {plan.revision > 1 && ` (revision ${plan.revision})`}: {plan.goal}
@@ -115,7 +115,7 @@ function PlanReview({ plan }: { plan: Plan }) {
                         </ul>
                       )}
                       {t.labels?.includes("sensitive") && (
-                        <Badge variant="outline" className="mt-1 border-red-700 text-[10px] text-red-400">
+                        <Badge variant="outline" className="mt-1 border-red-700 text-[0.8125rem] text-red-400">
                           sensitive
                         </Badge>
                       )}
@@ -252,7 +252,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
       <WorkerPausedBanner />
       <Card className="border-primary/40">
         <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2 text-xl">
             <Sparkles className="size-5 text-violet-400" /> Give the CTO a goal
           </CardTitle>
           <p className="text-sm text-muted-foreground">
@@ -284,7 +284,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
         </CardContent>
       </Card>
       {plans.isError && <ErrorBox error={plans.error} />}
-      {list.length > 0 && <h3 className="pt-2 text-sm font-semibold">Plans</h3>}
+      {list.length > 0 && <h3 className="pt-4 text-xl font-semibold">Plans</h3>}
       {list.map((p) => (
         <PlanReview key={p.id} plan={p} />
       ))}

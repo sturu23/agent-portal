@@ -59,14 +59,14 @@ function TracePanel({ runId }: { runId: number }) {
   if (run.isPending) return <LoadingRows rows={2} />;
   if (run.isError) return <ErrorBox error={run.error} />;
   return (
-    <div className="max-h-80 divide-y overflow-y-auto rounded-md border font-mono text-[11px]">
+    <div className="max-h-96 divide-y overflow-y-auto rounded-md border font-mono text-xs leading-normal">
       {run.data.steps.map((s) => (
         <div key={s.id} className="flex gap-2 px-2 py-1">
           <span className="w-6 shrink-0 text-right text-muted-foreground">{s.seq}</span>
           <span className={cn("w-20 shrink-0", s.type === "tool_use" ? "text-violet-300" : "text-muted-foreground")}>
             {s.type === "tool_use" ? s.tool_name : s.type.replace("_", " ")}
           </span>
-          <span className="min-w-0 flex-1 truncate" title={s.input_excerpt ?? s.output_excerpt ?? ""}>
+          <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">
             {s.type === "tool_use" ? s.input_excerpt : (s.output_excerpt ?? s.input_excerpt)}
           </span>
         </div>
@@ -109,7 +109,7 @@ function AgentCard({
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <ModelBadge model={cur.model} />
-              <Badge variant="outline" className="text-[10px]">{cur.kind}</Badge>
+              <Badge variant="outline" className="text-[0.8125rem]">{cur.kind}</Badge>
               <span className="tabular-nums">{elapsed(cur.started_at, now)}</span>
               <span>· {formatTokens(cur.tokens)} tokens</span>
             </div>
@@ -183,9 +183,9 @@ const STAGE_ICON: Record<string, { icon: React.ReactNode; cls: string; title: st
   running: { icon: <Loader2 className="size-3 animate-spin" />, cls: "border-violet-500 text-violet-300", title: "running" },
   waiting: { icon: <Clock className="size-3" />, cls: "border-amber-500 text-amber-400", title: "waiting" },
   failed: { icon: <X className="size-3" />, cls: "border-red-600 text-red-400", title: "failed" },
-  skipped: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-500", title: "skipped" },
-  cancelled: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-500", title: "cancelled" },
-  pending: { icon: null, cls: "border-zinc-700 text-zinc-600", title: "not reached" },
+  skipped: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "skipped" },
+  cancelled: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "cancelled" },
+  pending: { icon: null, cls: "border-zinc-700 text-zinc-400", title: "not reached" },
 };
 
 function PipelineRow({ t }: { t: PipelineTask }) {
@@ -213,7 +213,7 @@ function PipelineRow({ t }: { t: PipelineTask }) {
             <div key={s.key} className="flex items-center">
               {i > 0 && <span className={cn("h-px w-3", s.state === "pending" ? "bg-zinc-700" : "bg-zinc-500")} />}
               <span
-                className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px]", ic.cls)}
+                className={cn("flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs", ic.cls)}
                 title={`${s.label}: ${ic.title}`}
               >
                 {ic.icon}
@@ -259,7 +259,7 @@ function Log() {
       (!actor || e.actor === actor) &&
       (!type || e.type.startsWith(`${type}.`)),
   );
-  const select = "h-8 rounded-md border bg-background px-2 text-xs";
+  const select = "h-10 rounded-md border bg-background px-3 text-sm";
 
   return (
     <section>
@@ -302,7 +302,7 @@ function Log() {
               {shown.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No events match.</p>}
               {shown.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                  <Badge variant="outline" className="shrink-0 font-mono text-[10px]">{e.type}</Badge>
+                  <Badge variant="outline" className="shrink-0 font-mono text-[0.8125rem]">{e.type}</Badge>
                   {e.task_id ? (
                     <Link href={`/tasks/${e.task_id}`} className="min-w-0 flex-1 truncate hover:underline">
                       {e.message}
@@ -352,7 +352,7 @@ export default function ActivityPage() {
       {overview.data && (
         <div className="space-y-8">
           <section>
-            <h2 className="mb-2 text-sm font-semibold">Agents</h2>
+            <h2 className="mb-3 text-xl font-semibold">Agents</h2>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {overview.data.agents.map((a) => (
                 <AgentCard
@@ -367,7 +367,7 @@ export default function ActivityPage() {
           </section>
 
           <section>
-            <h2 className="mb-2 text-sm font-semibold">
+            <h2 className="mb-3 text-xl font-semibold">
               Task pipeline <span className="font-normal text-muted-foreground">· active and last 24 h</span>
             </h2>
             {overview.data.pipeline.length === 0 && (
