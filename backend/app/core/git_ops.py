@@ -1,4 +1,4 @@
-"""Git helpers: repo validation and task worktrees. Merge/removal arrive in Phase 3."""
+"""Git helpers: repo validation, task worktrees, rebase and fast-forward merge."""
 
 import asyncio
 import shutil
@@ -60,7 +60,7 @@ async def branch_exists(repo: str, branch: str) -> bool:
     return code == 0
 
 
-# --- Task worktrees (Phase 2: create/reuse + commit; merge and removal in Phase 3) ---------
+# --- Task worktrees -------------------------------------------------------------------
 
 AGENT_IDENTITY = ("-c", "user.name=Agent Portal", "-c", "user.email=agent-portal@localhost")
 DIFF_MAX_CHARS = 200_000
@@ -92,13 +92,9 @@ def task_branch(task_id: int, slug: str) -> str:
     return f"task/{task_id}-{slug[:40].strip('-') or 'task'}"
 
 
-async def ensure_worktree(
-    repo: str, root: Path, project_slug: str, task_id: int, slug: str, base_branch: str
-) -> Worktree:
-    """Create (or reuse) the task's worktree on branch task/<id>-<slug>. Never touches main."""
-    branch = task_branch(task_id, slug)
+async def _worktree_path(root: Path, project_slug: str, name: str) -> Path:
     root = await asyncio.to_thread(root.resolve)
-    path = await asyncio.to_thread((root / project_slug / f"task-{task_id}").resolve)
+    path = await asyncio.to_thread((root / project_slug / name).resolve)
     if root not in path.parents:
         raise RepoError(f"worktree path escapes WORKTREE_ROOT: {path}")
     foreign = await asyncio.to_thread(foreign_instruction_files, root)
@@ -107,6 +103,15 @@ async def ensure_worktree(
             f"WORKTREE_ROOT ({root}) is inside a folder with {foreign[0]}; agents would load it. "
             "Set WORKTREE_ROOT in .env to a folder outside any project (or leave it empty)."
         )
+    return path
+
+
+async def ensure_worktree(
+    repo: str, root: Path, project_slug: str, task_id: int, slug: str, base_branch: str
+) -> Worktree:
+    """Create (or reuse) the task's worktree on branch task/<id>-<slug>. Never touches main."""
+    branch = task_branch(task_id, slug)
+    path = await _worktree_path(root, project_slug, f"task-{task_id}")
 
     if path.exists():
         code, current, _ = await _git(path, "symbolic-ref", "--quiet", "--short", "HEAD")
@@ -149,3 +154,24 @@ async def branch_diff(wt: Worktree) -> tuple[str, list[str]]:
     if len(diff) > DIFF_MAX_CHARS:
         diff = diff[:DIFF_MAX_CHARS] + "\n… (diff truncated)"
     return diff, [n for n in names.splitlines() if n]
+
+
+async def detached_checkout(repo: str, root: Path, project_slug: str, name: str, ref: str) -> Path:
+    """A throwaway read-only checkout of `ref` (CTO planning). Replaces an old one."""
+    path = await _worktree_path(root, project_slug, name)
+    if path.exists():
+        await remove_worktree(repo, path)
+    await asyncio.to_thread(path.parent.mkdir, parents=True, exist_ok=True)
+    code, _, err = await _git(Path(repo), "worktree", "add", "--detach", str(path), ref, limit_s=60)
+    if code != 0:
+        raise RepoError(f"git worktree add failed: {err[:500]}")
+    return path
+
+
+async def remove_worktree(repo: str, path: Path, *, delete_branch: str | None = None) -> None:
+    """Remove a worktree (and optionally its branch). Missing worktrees are fine."""
+    await _git(Path(repo), "worktree", "remove", "--force", str(path), limit_s=60)
+    await asyncio.to_thread(shutil.rmtree, path, True)  # leftovers (ignore_errors=True)
+    await _git(Path(repo), "worktree", "prune")
+    if delete_branch:
+        await _git(Path(repo), "branch", "-D", delete_branch)

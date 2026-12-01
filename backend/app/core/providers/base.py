@@ -28,6 +28,9 @@ TASK_RESULT_SCHEMA: dict[str, Any] = {
     "required": ["status", "summary", "files_changed", "next_steps", "knowledge_notes"],
 }
 KNOWLEDGE_NOTES_MAX_WORDS = 100
+# Result `status` values that mean the run did its job (dev: done; review: approved or
+# rejected — a rejection is a valid review; plan: planned).
+SUCCESS_STATUSES = frozenset({"done", "approved", "rejected", "planned"})
 
 
 class Outcome(StrEnum):

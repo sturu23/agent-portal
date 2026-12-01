@@ -31,6 +31,7 @@ from typing import Any
 from app.core.proc import EOF, StreamProc
 from app.core.providers.base import (
     KNOWLEDGE_NOTES_MAX_WORDS,
+    SUCCESS_STATUSES,
     OnStep,
     Outcome,
     RateLimit,
@@ -272,7 +273,7 @@ class StreamParser:
             return base
         base.result = normalize_result(result, self.cwd)
         status = result.get("status")
-        if status == "done":
+        if status in SUCCESS_STATUSES:
             base.outcome = Outcome.SUCCEEDED
         elif status == "blocked":
             base.outcome, base.error = Outcome.AGENT_BLOCKED, str(result.get("summary") or "")

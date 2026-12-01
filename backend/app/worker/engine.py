@@ -19,9 +19,9 @@ from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import effective_budgets, get_setting
-from app.db.enums import RunStatus, TaskStatus
-from app.db.models import Run, Task
-from app.worker import runner
+from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
+from app.db.models import Plan, Project, Run, Task
+from app.worker import planner, runner
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
@@ -46,6 +46,10 @@ async def recover_runs(
         run.status, run.error = RunStatus.FAILED, "worker stopped during the run"
         run.finished_at, run.lease_until = now, None
         await control.clear_cancel(run.id)
+        if run.kind == RunKind.PLAN:
+            plan = await session.scalar(select(Plan).where(Plan.run_id == run.id))
+            if plan is not None and plan.status == PlanStatus.PLANNING:
+                plan.status = PlanStatus.QUEUED
         task = await session.get(Task, run.task_id) if run.task_id else None
         if task is not None and TaskStatus(task.status) == TaskStatus.IN_PROGRESS:
             task_core.change_status(
@@ -64,6 +68,20 @@ async def recover_runs(
     if recovered:
         await commit(session)
     return recovered
+
+
+async def _queued_plans(session: AsyncSession) -> list[int]:
+    q = (
+        select(Plan.id)
+        .join(Project, Project.id == Plan.project_id)
+        .where(
+            Plan.status == PlanStatus.QUEUED,
+            Project.deleted_at.is_(None),
+            Project.status == ProjectStatus.ACTIVE,
+        )
+        .order_by(Plan.id)
+    )
+    return list((await session.scalars(q)).all())
 
 
 class Worker:
@@ -116,7 +134,8 @@ class Worker:
                 )
                 await commit(s)
                 return []
-            if await queue.rebuild(s) == 0:
+            plan_ids = await _queued_plans(s)
+            if not plan_ids and await queue.rebuild(s) == 0:
                 return []
             try:
                 provider = self.provider_factory()
@@ -126,6 +145,16 @@ class Worker:
                 return []
 
         started = []
+        for plan_id in plan_ids[:slots]:  # plans first: I am waiting for them
+            key = -plan_id  # plans share the running map with tasks (negative keys)
+            if key in self.running:
+                continue
+            t = asyncio.create_task(self._plan(provider, plan_id))
+            self.running[key] = t
+            started.append(t)
+            slots -= 1
+        if slots > 0 and plan_ids:
+            await self._rebuild_queue()
         while slots > 0 and (task_id := await queue.pop()) is not None:
             if task_id in self.running:
                 continue
@@ -134,6 +163,18 @@ class Worker:
             started.append(t)
             slots -= 1
         return started
+
+    async def _rebuild_queue(self) -> None:
+        async with self.sm() as s:
+            await queue.rebuild(s)
+
+    async def _plan(self, provider: Provider, plan_id: int) -> None:
+        try:
+            await planner.execute(self.sm, provider, plan_id, self.active_run_ids)
+        except Exception:
+            log.exception("plan %s crashed", plan_id)
+        finally:
+            self.running.pop(-plan_id, None)
 
     async def _execute(self, provider: Provider, task_id: int) -> None:
         try:

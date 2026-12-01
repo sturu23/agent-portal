@@ -290,7 +290,7 @@ async def classify_if_needed(
         run = await session.get(Run, run_id)
         task = await session.get(Task, task_id, with_for_update=True)
         assert run is not None and task is not None
-        _record_usage(run, result)
+        record_usage(run, result)
         r = result.result or {}
         ok = result.outcome == Outcome.SUCCEEDED and r.get("complexity") in range(1, 6)
         run.status = RunStatus.SUCCEEDED if ok else RunStatus.FAILED
@@ -331,7 +331,7 @@ async def _run_quiet(provider: Provider, req: RunRequest) -> RunResult:
         return RunResult(outcome=Outcome.PROVIDER_ERROR, error=f"provider crashed: {e}")
 
 
-def _record_usage(run: Run, result: RunResult) -> None:
+def record_usage(run: Run, result: RunResult) -> None:
     u = result.usage
     run.input_tokens, run.output_tokens = u.input, u.output
     run.cache_read_tokens, run.cache_write_tokens = u.cache_read, u.cache_write
@@ -435,7 +435,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
         run.files_changed = list(result.result.get("files_changed") or [])
 
     u = result.usage
-    _record_usage(run, result)
+    record_usage(run, result)
     run.result, run.error = result.result, error
     run.status = {
         Outcome.SUCCEEDED: RunStatus.SUCCEEDED,
