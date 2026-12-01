@@ -134,6 +134,12 @@ function SidebarFooter() {
 }
 
 function NavLinks({ pathname }: { pathname: string | null }) {
+  const pending = useQuery({
+    queryKey: ["approvals", "pending"],
+    queryFn: () => api.approvals.list({ status: "pending" }),
+    refetchInterval: 30_000,
+  });
+  const waiting = pending.data?.length ?? 0;
   return (
     <>
       {NAV.map(({ href, label, icon: Icon }) => {
@@ -151,6 +157,11 @@ function NavLinks({ pathname }: { pathname: string | null }) {
           >
             <Icon className="size-4" />
             {label}
+            {href === "/approvals" && waiting > 0 && (
+              <span className="ml-auto rounded-full bg-amber-500/20 px-1.5 text-[10px] font-medium text-amber-300">
+                {waiting}
+              </span>
+            )}
           </Link>
         );
       })}

@@ -8,6 +8,7 @@ import { Suspense, useState } from "react";
 import { toast } from "sonner";
 
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { DiffView } from "@/components/diff-view";
 import { formatCost, formatDuration, ModelBadge, StatusBadge } from "@/components/task-bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,20 @@ import { cn } from "@/lib/utils";
 const RUNNABLE = new Set(["backlog", "failed", "blocked"]);
 const ACTIVE = new Set(["in_progress", "checks", "review"]);
 const TO_BACKLOG = new Set(["ready", "failed", "blocked", "cancelled"]);
+const RESUMABLE = new Set(["checks", "review", "merge"]);
+const RUN_KIND: Record<string, string> = {
+  dev: "dev",
+  review: "review",
+  security: "security",
+  helper: "score",
+  plan: "plan",
+  qa: "qa",
+};
+const FEEDBACK_LABEL: Record<string, string> = {
+  checks: "Check failures sent to the developer",
+  review: "Review notes sent to the developer",
+  conflict: "Merge conflict sent to the developer",
+};
 
 function runTokens(r: Run): number {
   return r.input_tokens + r.output_tokens + r.cache_read_tokens + r.cache_write_tokens;
@@ -47,14 +62,19 @@ function TaskActions({ task }: { task: Task }) {
           <Undo2 className="size-4" /> Back to backlog
         </Button>
       )}
-      {(ACTIVE.has(task.status) || task.status === "ready" || task.status === "backlog") && (
+      {(ACTIVE.has(task.status) || ["ready", "backlog", "awaiting_approval"].includes(task.status)) && (
         <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("cancel")}>
           <Ban className="size-4" /> Cancel task
         </Button>
       )}
       {RUNNABLE.has(task.status) && !(task.status === "backlog" && task.scheduled) && (
         <Button disabled={act.isPending} onClick={() => act.mutate("run")}>
-          <Play className="size-4" /> {task.status === "backlog" ? "Run" : "Run again"}
+          <Play className="size-4" />{" "}
+          {task.status === "backlog"
+            ? "Run"
+            : task.status === "blocked" && RESUMABLE.has(task.blocked_stage ?? "")
+              ? `Resume ${task.blocked_stage}`
+              : "Run again"}
         </Button>
       )}
     </>
@@ -112,7 +132,13 @@ function RunPanel({ runId }: { runId: number }) {
   if (run.isError) return <ErrorBox error={run.error} />;
   const r = run.data;
   const result = r.result as
-    | { summary?: string; knowledge_notes?: string; next_steps?: string[]; status?: string }
+    | {
+        summary?: string;
+        knowledge_notes?: string;
+        next_steps?: string[];
+        notes?: string[];
+        status?: string;
+      }
     | null;
 
   return (
@@ -145,7 +171,19 @@ function RunPanel({ runId }: { runId: number }) {
             <CardTitle className="text-sm">Result</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <p>{result.summary}</p>
+            <p>
+              {(r.kind === "review" || r.kind === "security") && result.status && (
+                <StatusBadge status={result.status} className="mr-2" />
+              )}
+              {result.summary}
+            </p>
+            {!!result.notes?.length && (
+              <ul className="list-disc space-y-0.5 pl-5 font-mono text-xs">
+                {result.notes.map((n, i) => (
+                  <li key={i}>{n}</li>
+                ))}
+              </ul>
+            )}
             {result.knowledge_notes && (
               <div className="rounded-md border border-sky-900/60 bg-sky-950/30 px-3 py-2">
                 <div className="mb-1 text-xs font-medium text-sky-300">Knowledge notes (for the wiki)</div>
@@ -185,27 +223,10 @@ function RunPanel({ runId }: { runId: number }) {
       </Card>
 
       {r.diff && (
-        <Card className="gap-0 py-0">
-          <CardHeader className="border-b py-3">
-            <CardTitle className="text-sm">Diff vs base branch</CardTitle>
-          </CardHeader>
-          <CardContent className="max-h-[32rem] overflow-auto p-0">
-            <pre className="p-4 font-mono text-[11px] leading-relaxed">
-              {r.diff.split("\n").map((line, i) => (
-                <div
-                  key={i}
-                  className={cn(
-                    line.startsWith("+") && !line.startsWith("+++") && "text-emerald-400",
-                    line.startsWith("-") && !line.startsWith("---") && "text-red-400",
-                    line.startsWith("@@") && "text-sky-400",
-                  )}
-                >
-                  {line || " "}
-                </div>
-              ))}
-            </pre>
-          </CardContent>
-        </Card>
+        <div>
+          <h3 className="mb-2 text-sm font-semibold">Diff vs base branch</h3>
+          <DiffView diff={r.diff} />
+        </div>
       )}
     </div>
   );
@@ -298,10 +319,64 @@ function TaskPageInner() {
                   ))
                 : "—"}
             </Field>
+            <Field label="Score">
+              {t.complexity != null ? (
+                <span title={t.complexity_reason ?? undefined}>
+                  complexity {t.complexity} · {t.risk} risk
+                  {t.estimated_tokens != null && ` · ~${formatTokens(t.estimated_tokens)} tokens`}
+                </span>
+              ) : (
+                "not scored yet"
+              )}
+            </Field>
+            <Field label="Pipeline">
+              review round {t.review_round} · check attempts {t.check_attempts}
+            </Field>
+            {t.merged_sha && (
+              <Field label="Merged">
+                <span className="font-mono text-xs">{t.merged_sha.slice(0, 10)}</span>
+              </Field>
+            )}
             <Field label="Created">{timeAgo(t.created_at)} by {t.created_by}</Field>
           </CardContent>
         </Card>
       </div>
+
+      {t.status === "awaiting_approval" && (
+        <div className="mb-4 rounded-md border border-amber-700/50 bg-amber-950/20 px-4 py-3 text-sm text-amber-300">
+          {t.merge_approved_at ? (
+            "Merge approved: the worker is merging it into the default branch."
+          ) : (
+            <>
+              Checks and review passed. <Link href="/approvals" className="underline">Approve the merge</Link>.
+            </>
+          )}
+        </div>
+      )}
+      {(t.feedback || t.checks_output) && (
+        <div className="mb-4 grid gap-4 lg:grid-cols-2">
+          {t.feedback && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">{FEEDBACK_LABEL[t.feedback_kind ?? ""] ?? "Feedback"}</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{t.feedback}</pre>
+              </CardContent>
+            </Card>
+          )}
+          {t.checks_output && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-sm">Last checks</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11px]">{t.checks_output}</pre>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      )}
 
       <h2 className="mb-2 text-sm font-semibold">Runs</h2>
       {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">No runs yet.</p>}
@@ -318,7 +393,9 @@ function TaskPageInner() {
                   r.id === runId ? "border-primary bg-accent" : "hover:bg-accent/50",
                 )}
               >
-                <span className="font-mono">Run #{r.id}</span>
+                <span className="font-mono">
+                  #{r.id} {RUN_KIND[r.kind] ?? r.kind}
+                </span>
                 <StatusBadge status={r.status} />
                 <span className="text-muted-foreground">{formatTokens(runTokens(r))}</span>
               </button>

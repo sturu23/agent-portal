@@ -39,6 +39,12 @@ export function connectLiveEvents(qc: QueryClient): () => void {
     qc.setQueryData<PortalEvent[]>(FEED_KEY, (old) =>
       old && !old.some((x) => x.id === e.id) ? [e, ...old].slice(0, FEED_MAX) : old,
     );
+    const pipeline = ["checks.", "review.", "merge.", "env.", "approval.", "plan."];
+    if (pipeline.some((p) => e.type.startsWith(p))) {
+      qc.invalidateQueries({ queryKey: ["tasks"] });
+      qc.invalidateQueries({ queryKey: ["approvals"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+    }
     if (e.type.startsWith("task.") || e.type.startsWith("run.")) {
       qc.invalidateQueries({ queryKey: ["tasks"] });
       if (e.task_id) qc.invalidateQueries({ queryKey: ["task-runs", e.task_id] });

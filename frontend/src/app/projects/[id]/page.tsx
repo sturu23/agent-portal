@@ -7,7 +7,10 @@ import { useParams, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 
-import { ComingSoon, ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { Kanban } from "@/components/kanban";
+import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { PipelineSettings } from "@/components/pipeline-settings";
+import { PlanPanel } from "@/components/plan-panel";
 import { ProjectForm, toFormValues, toPayload } from "@/components/project-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -74,13 +77,18 @@ function ProjectPageInner() {
         }
       />
 
-      <Tabs defaultValue="settings">
+      <Tabs defaultValue="goals">
         <TabsList>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
+          <TabsTrigger value="goals">Goals &amp; plans</TabsTrigger>
           <TabsTrigger value="board">Board</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
-        <TabsContent value="settings" className="pt-4">
+        <TabsContent value="goals" className="pt-4">
+          <PlanPanel projectId={id} />
+        </TabsContent>
+        <TabsContent value="settings" className="space-y-4 pt-4">
+          <PipelineSettings key={`pipe-${p.updated_at}`} project={p} />
           <Card>
             <CardContent>
               <ProjectForm
@@ -94,10 +102,7 @@ function ProjectPageInner() {
           </Card>
         </TabsContent>
         <TabsContent value="board" className="pt-4">
-          <ComingSoon
-            phase={3}
-            what="Milestones timeline, progress, kanban and the CTO's standup report."
-          />
+          <Kanban projectId={id} />
         </TabsContent>
         <TabsContent value="activity" className="pt-4">
           <Card>

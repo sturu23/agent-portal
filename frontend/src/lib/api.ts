@@ -19,6 +19,33 @@ export type Run = Schemas["RunOut"];
 export type RunDetail = Schemas["RunDetailOut"];
 export type RunStep = Schemas["RunStepOut"];
 export type WorkerStatus = Schemas["WorkerStatusOut"];
+export type Plan = Schemas["PlanOut"];
+export type PlanStatus = Schemas["PlanStatus"];
+export type Approval = Schemas["ApprovalOut"];
+export type ApprovalKind = Schemas["ApprovalKind"];
+export type ApprovalStatus = Schemas["ApprovalStatus"];
+
+/** Shape of `Plan.plan` (the CTO's JSON; validated by the backend). */
+export type PlanTask = {
+  key: string;
+  title: string;
+  description?: string;
+  acceptance_criteria?: string[];
+  agent: string;
+  milestone?: string | null;
+  depends_on?: string[];
+  priority?: number;
+  complexity: number;
+  risk: "low" | "medium" | "high";
+  reason?: string;
+  labels?: string[];
+};
+export type PlanBody = {
+  status?: string;
+  summary?: string;
+  milestones?: { key: string; title: string; description?: string }[];
+  tasks?: PlanTask[];
+};
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://127.0.0.1:8000";
 
@@ -133,6 +160,28 @@ export const api = {
   runs: {
     get: (id: number) => request<RunDetail>(`/api/runs/${id}`),
     cancel: (id: number) => request<{ requested: boolean }>(`/api/runs/${id}/cancel`, { method: "POST" }),
+  },
+  plans: {
+    list: (projectId?: number) =>
+      request<Plan[]>(`/api/plans${projectId ? `?project_id=${projectId}` : ""}`),
+    get: (id: number) => request<Plan>(`/api/plans/${id}`),
+    create: (projectId: number, goal: string) =>
+      request<Plan>(`/api/projects/${projectId}/plans`, json("POST", { goal })),
+    retry: (id: number) => request<Plan>(`/api/plans/${id}/retry`, { method: "POST" }),
+  },
+  approvals: {
+    list: (params: { status?: ApprovalStatus; kind?: ApprovalKind; project_id?: number } = {}) => {
+      const q = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => v != null && q.set(k, String(v)));
+      return request<Approval[]>(`/api/approvals?${q}`);
+    },
+    decide: (id: number, approve: boolean, note?: string) =>
+      request<Approval>(`/api/approvals/${id}/decide`, json("POST", { approve, note: note || null })),
+    approveAll: (kind: ApprovalKind = "merge", projectId?: number) =>
+      request<{ approved: number[] }>(
+        "/api/approvals/approve-all",
+        json("POST", { kind, project_id: projectId ?? null }),
+      ),
   },
   worker: {
     status: () => request<WorkerStatus>("/api/worker"),

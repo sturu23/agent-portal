@@ -27,6 +27,11 @@ const STATUS_STYLE: Record<string, string> = {
   blocked: "border-amber-600 bg-amber-500/10 text-amber-400",
   failed: "border-red-600 bg-red-500/10 text-red-400",
   cancelled: "border-zinc-700 text-zinc-500 line-through",
+  // plan statuses
+  planning: "border-violet-500 bg-violet-500/10 text-violet-300",
+  pending_approval: "border-amber-500 text-amber-400",
+  approved: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
+  rejected: "border-zinc-600 text-zinc-400",
   // run statuses
   queued: "border-zinc-600 text-zinc-400",
   running: "border-violet-500 bg-violet-500/10 text-violet-300",
