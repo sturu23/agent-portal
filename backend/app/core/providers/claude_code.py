@@ -51,6 +51,19 @@ OUTPUT_EXCERPT = 1000
 PROTOCOL_TOOLS = frozenset({"StructuredOutput"})
 USAGE_LIMIT_RE = re.compile(r"usage limit|limit reached|out of (credits|usage)", re.I)
 CANCEL_POLL_S = 1.0
+# Inherited variables with these prefixes are dropped (e.g. the CLAUDE_CODE_* / CLAUDECODE
+# of a Claude Code session that started the worker, or a stray ANTHROPIC_API_KEY that
+# would bill the API instead of the subscription). Only what the provider sets is kept.
+STRIPPED_ENV_PREFIXES = ("CLAUDE", "ANTHROPIC")
+
+
+def cli_env(req: RunRequest, base: dict[str, str] | None = None) -> dict[str, str]:
+    """Environment for one CLI run: inherited env minus CLAUDE*/ANTHROPIC*, plus ours."""
+    inherited = os.environ if base is None else base
+    env = {k: v for k, v in inherited.items() if not k.upper().startswith(STRIPPED_ENV_PREFIXES)}
+    env.update(req.env)  # set on purpose (project env; later the API-fallback key)
+    env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(req.max_output_tokens)
+    return env
 
 
 def build_args(req: RunRequest, claude_bin: list[str]) -> list[str]:
@@ -321,11 +334,7 @@ class ClaudeCodeProvider:
         self.claude_bin = claude_bin
 
     async def run(self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel) -> RunResult:
-        env = {
-            **os.environ,
-            **req.env,
-            "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(req.max_output_tokens),
-        }
+        env = cli_env(req)
         proc = StreamProc(
             build_args(req, self.claude_bin), cwd=req.cwd, stdin_text=req.prompt, env=env
         )

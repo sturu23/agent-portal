@@ -12,6 +12,7 @@ from app.core.providers.claude_code import (
     ClaudeCodeProvider,
     StreamParser,
     build_args,
+    cli_env,
     normalize_path,
     trim_words,
 )
@@ -281,6 +282,9 @@ async def test_run_passes_extra_env_to_the_cli(fake_cli, monkeypatch, tmp_path):
     async def on_step(s: Step) -> None:
         pass
 
+    monkeypatch.setenv("CLAUDECODE", "1")
+    monkeypatch.setenv("CLAUDE_CODE_SESSION_ID", "parent-session")
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-stray")
     env = {"VIRTUAL_ENV": str(tmp_path / "venv"), "PATH": "venv-bin" + os.pathsep + "rest"}
     r = await fake_cli.run(req(tmp_path, env=env), on_step, _never)
     assert r.outcome == Outcome.SUCCEEDED
@@ -288,3 +292,25 @@ async def test_run_passes_extra_env_to_the_cli(fake_cli, monkeypatch, tmp_path):
     assert sent["VIRTUAL_ENV"] == env["VIRTUAL_ENV"]
     assert sent["PATH"].startswith("venv-bin")
     assert sent["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "4000"
+    assert not {"CLAUDECODE", "CLAUDE_CODE_SESSION_ID", "ANTHROPIC_API_KEY"} & set(sent)
+    assert sent["FAKE_FIXTURE"]  # other inherited variables are kept
+
+
+def test_cli_env_strips_inherited_claude_and_anthropic_vars(tmp_path):
+    base = {
+        "PATH": "p",
+        "SystemRoot": "C:\Windows",
+        "CLAUDECODE": "1",
+        "CLAUDE_CODE_ENTRYPOINT": "sdk",
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "99999",
+        "claude_config_dir": "x",  # Windows env names are case-insensitive
+        "ANTHROPIC_API_KEY": "sk-stray",
+        "ANTHROPIC_BASE_URL": "http://proxy",
+    }
+    env = cli_env(req(tmp_path, env={"ANTHROPIC_API_KEY": "sk-chosen"}), base)
+    assert env == {
+        "PATH": "p",
+        "SystemRoot": "C:\Windows",
+        "ANTHROPIC_API_KEY": "sk-chosen",  # set on purpose by the provider's caller
+        "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4000",
+    }
