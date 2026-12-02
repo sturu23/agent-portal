@@ -14,17 +14,27 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, queue, usage
+from app.core import control, goals, queue, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import pipeline, planner
+from app.worker import pipeline, planner, verifier
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
+# Keys of `Worker.running`: tasks use their id, CTO jobs a negative offset id.
+VERIFY_KEY_BASE = 1_000_000
+
+
+def plan_key(plan_id: int) -> int:
+    return -plan_id
+
+
+def verify_key(plan_id: int) -> int:
+    return -(VERIFY_KEY_BASE + plan_id)
 
 
 class ProviderUnavailable(RuntimeError):
@@ -147,7 +157,12 @@ class Worker:
                 await commit(s)
                 return []
             plan_ids = await _queued_plans(s)
-            if not plan_ids and await queue.rebuild(s) == 0:
+            if await goals.mark_ready(s):
+                await commit(s)
+            verify_ids = [
+                i for i in await goals.verifying_plans(s) if verify_key(i) not in self.running
+            ]
+            if not plan_ids and not verify_ids and await queue.rebuild(s) == 0:
                 return []
             try:
                 provider = self.provider_factory()
@@ -158,14 +173,19 @@ class Worker:
 
         started = []
         for plan_id in plan_ids[:slots]:  # plans first: I am waiting for them
-            key = -plan_id  # plans share the running map with tasks (negative keys)
+            key = plan_key(plan_id)  # CTO jobs share the running map with tasks (negative keys)
             if key in self.running:
                 continue
             t = asyncio.create_task(self._plan(provider, plan_id))
             self.running[key] = t
             started.append(t)
             slots -= 1
-        if slots > 0 and plan_ids:
+        for plan_id in verify_ids[: max(slots, 0)]:  # quick CTO checks that unblock goals
+            t = asyncio.create_task(self._verify(provider, plan_id))
+            self.running[verify_key(plan_id)] = t
+            started.append(t)
+            slots -= 1
+        if slots > 0 and (plan_ids or verify_ids):
             await self._rebuild_queue()
         while slots > 0 and (task_id := await queue.pop()) is not None:
             if task_id in self.running:
@@ -186,7 +206,15 @@ class Worker:
         except Exception:
             log.exception("plan %s crashed", plan_id)
         finally:
-            self.running.pop(-plan_id, None)
+            self.running.pop(plan_key(plan_id), None)
+
+    async def _verify(self, provider: Provider, plan_id: int) -> None:
+        try:
+            await verifier.execute(self.sm, provider, plan_id, self.active_run_ids)
+        except Exception:
+            log.exception("verification of plan %s crashed", plan_id)
+        finally:
+            self.running.pop(verify_key(plan_id), None)
 
     async def _execute(self, provider: Provider, task_id: int) -> None:
         try:

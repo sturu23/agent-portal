@@ -108,6 +108,11 @@ async def decide(
 
         await planning.on_decision(session, ap, approve=approve, note=note)
         return
+    if ap.kind == K.BLOCKED and ap.plan_id:
+        from app.core import goals  # goals imports this module
+
+        await goals.on_decision(session, ap, approve=approve, note=note)
+        return
     task = await task_core.get_task(session, ap.task_id, lock=True) if ap.task_id else None
     if task is None:
         return

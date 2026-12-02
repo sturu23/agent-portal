@@ -45,6 +45,11 @@ def validate_setting(key: str, value: Any) -> None:
         raise Invalid('provider.system_prompt_mode must be "replace" or "append"')
     if key == "dev_commands":
         dev_tools.validate(value)
+    if key == "goals":
+        for k in ("max_goal_rounds", "max_follow_up_tasks"):
+            v = value.get(k, 1)
+            if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 20:
+                raise Invalid(f"goals.{k} must be an integer from 0 to 20")
     if key == "workers":
         n = value.get("max_parallel_runs", 1)
         if not isinstance(n, int) or n < 1:

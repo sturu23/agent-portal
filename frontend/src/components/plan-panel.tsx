@@ -199,8 +199,29 @@ function PlanStatusLine({ plan, paused }: { plan: Plan; paused: boolean }) {
     case "approved":
       return (
         <div className={cn(box, "text-emerald-300")}>
-          <CircleCheck className="size-4" /> Plan approved: {n} tasks created. Follow them on the Board tab
+          <CircleCheck className="size-4" /> Plan approved: {n} tasks created
+          {plan.rounds > 0 && ` + follow-up round ${plan.rounds}`}. Follow them on the Board tab
           {paused && <span className="text-amber-300"> (worker paused: nothing runs until it resumes)</span>}.
+        </div>
+      );
+    case "verifying":
+      return (
+        <div className={cn(box, "border-violet-700/60 text-violet-200")}>
+          <Loader2 className="size-4 animate-spin" /> All tasks are closed: the CTO is checking the goal
+          {plan.rounds > 0 && ` (after ${plan.rounds} follow-up round${plan.rounds > 1 ? "s" : ""})`}…
+        </div>
+      );
+    case "completed":
+      return (
+        <div className={cn(box, "text-emerald-300")}>
+          <CircleCheck className="size-4" /> Goal complete
+          {plan.verification?.summary ? `: ${String(plan.verification.summary)}` : "."}
+        </div>
+      );
+    case "needs_input":
+      return (
+        <div className={cn(box, "border-amber-700/60 text-amber-300")}>
+          <CircleX className="size-4" /> Needs your decision: {plan.error ?? "see Approvals"}. Answer it under Approvals.
         </div>
       );
     case "failed":
@@ -231,7 +252,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
     queryKey: ["plans", projectId],
     queryFn: () => api.plans.list(projectId),
     refetchInterval: (q) =>
-      q.state.data?.some((p) => p.status === "queued" || p.status === "planning") ? 4_000 : false,
+      q.state.data?.some((p) => p.status === "queued" || p.status === "planning" || p.status === "verifying") ? 4_000 : false,
   });
   const worker = useQuery({ queryKey: ["worker"], queryFn: api.worker.status, refetchInterval: 15_000 });
   const create = useMutation({

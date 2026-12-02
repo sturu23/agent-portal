@@ -1131,6 +1131,15 @@ export interface components {
             /** Run Id */
             run_id: number | null;
             /**
+             * Rounds
+             * @default 0
+             */
+            rounds: number;
+            /** Verification */
+            verification?: {
+                [key: string]: unknown;
+            } | null;
+            /**
              * Created At
              * Format: date-time
              */
@@ -1144,7 +1153,7 @@ export interface components {
          * PlanStatus
          * @enum {string}
          */
-        PlanStatus: "queued" | "planning" | "pending_approval" | "approved" | "rejected" | "failed";
+        PlanStatus: "queued" | "planning" | "pending_approval" | "approved" | "rejected" | "failed" | "verifying" | "completed" | "needs_input";
         /** ProjectCreate */
         ProjectCreate: {
             /**
@@ -1354,7 +1363,7 @@ export interface components {
          * RunKind
          * @enum {string}
          */
-        RunKind: "dev" | "review" | "security" | "qa" | "plan" | "helper";
+        RunKind: "dev" | "review" | "security" | "qa" | "plan" | "helper" | "verify" | "triage";
         /** RunOut */
         RunOut: {
             /** Id */

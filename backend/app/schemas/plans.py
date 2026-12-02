@@ -23,6 +23,8 @@ class PlanOut(BaseModel):
     plan: dict[str, Any] | None
     error: str | None
     run_id: int | None
+    rounds: int = 0
+    verification: dict[str, Any] | None = None
     created_at: datetime
     decided_at: datetime | None
     approval_id: int | None = None

@@ -170,9 +170,14 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    **Resume checks**.
 6. **Review**: the reviewer sees only the diff and the acceptance criteria. Rejections go back to
    the developer with short notes; after 2 rounds the task is blocked for your decision.
-7. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
+7. **Goal check**: when every task of a plan is done, the CTO gets a short summary (task
+   results, diff sizes, no code, no tools) and either completes the goal or creates follow-up
+   tasks (scheduled automatically, at most `goals.max_goal_rounds` times); after that, or if it
+   needs a human decision, you get an approval (approve = accept the goal, reject with a note =
+   one more check). Settings → `goals`.
+8. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
    **Approve all merges**. Rejecting a merge with a note sends the note to the developer.
-8. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
+9. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
    again first. Then `main` is fast-forwarded (linear history) and the worktree and branch
    are removed. Your checkout of `main` is updated only if it has no uncommitted changes;
    otherwise the task blocks until you commit or stash, then **Resume merge**. A conflict goes

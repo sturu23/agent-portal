@@ -349,5 +349,8 @@ class Plan(Base):
     run_id: Mapped[int | None] = mapped_column(
         ForeignKey("runs.id", ondelete="SET NULL", use_alter=True)
     )
+    # Goal loop: follow-up rounds used so far, and the CTO's last verification (+ smoke report).
+    rounds: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    verification: Mapped[JsonDict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -243,7 +243,21 @@ async def apply(session: AsyncSession, plan: Plan) -> list[int]:
     problems = validate(data, set(agents))
     if problems:
         raise Invalid("; ".join(problems))
+    return await create_tasks(session, plan, data, agents)
 
+
+async def create_tasks(
+    session: AsyncSession,
+    plan: Plan,
+    data: dict[str, Any],
+    agents: dict[str, int],
+    *,
+    actor: str = "cto",
+) -> list[int]:
+    """Create (validated) milestones + tasks of `data` under `plan` and schedule them.
+
+    Used for the approved plan and for the CTO's follow-up tasks (goal loop).
+    """
     ms_ids: dict[str, int] = {}
     base = await session.scalar(
         select(Milestone.position)
@@ -298,7 +312,7 @@ async def apply(session: AsyncSession, plan: Plan) -> list[int]:
                     milestone_id=ms_ids.get(t.get("milestone") or ""),
                     depends_on=[ids[d] for d in t.get("depends_on") or []],
                     allow_duplicate=True,
-                    actor="cto",
+                    actor=actor,
                 )
                 ids[k] = task.id
                 created.append(task.id)
@@ -306,7 +320,7 @@ async def apply(session: AsyncSession, plan: Plan) -> list[int]:
 
     for tid in created:
         task = await task_core.get_task(session, tid)
-        await task_core.schedule_task(session, task, actor="cto")
+        await task_core.schedule_task(session, task, actor=actor)
     return created
 
 

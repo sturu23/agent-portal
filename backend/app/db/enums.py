@@ -17,9 +17,13 @@ class PlanStatus(StrEnum):
     QUEUED = "queued"  # waiting for the worker
     PLANNING = "planning"  # CTO run in progress
     PENDING_APPROVAL = "pending_approval"
-    APPROVED = "approved"  # tasks created
+    APPROVED = "approved"  # tasks created, being built
     REJECTED = "rejected"
     FAILED = "failed"
+    # Goal loop (autonomy 2a): all tasks closed -> CTO checks the goal against what was built.
+    VERIFYING = "verifying"
+    COMPLETED = "completed"  # the goal is met
+    NEEDS_INPUT = "needs_input"  # the CTO or the round limit wants a human decision
 
 
 class TaskStatus(StrEnum):
@@ -48,6 +52,8 @@ class RunKind(StrEnum):
     QA = "qa"
     PLAN = "plan"
     HELPER = "helper"
+    VERIFY = "verify"  # CTO goal verification (no tools)
+    TRIAGE = "triage"  # CTO triage of a blocked task (no tools)
 
 
 class RunStatus(StrEnum):

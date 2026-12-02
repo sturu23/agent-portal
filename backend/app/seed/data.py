@@ -218,6 +218,9 @@ DEFAULT_SETTINGS: dict[str, object] = {
         ],
         "exact": ["pip install -r requirements.txt", "python -m pip install -r requirements.txt"],
     },
+    # Goal loop (autonomy 2a): when all tasks of a plan are closed, the CTO checks the goal
+    # against what was built and either completes it or creates follow-up tasks.
+    "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,
