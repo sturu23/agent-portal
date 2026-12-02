@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
+from app.core import dev_tools
 from app.core.errors import Invalid
 from app.db.models import Setting
 from app.seed.data import DEFAULT_SETTINGS
@@ -42,6 +43,8 @@ def validate_setting(key: str, value: Any) -> None:
         "append",
     ):
         raise Invalid('provider.system_prompt_mode must be "replace" or "append"')
+    if key == "dev_commands":
+        dev_tools.validate(value)
     if key == "workers":
         n = value.get("max_parallel_runs", 1)
         if not isinstance(n, int) or n < 1:

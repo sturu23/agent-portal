@@ -58,6 +58,10 @@ class RunRequest:
     max_budget_usd: Decimal | None = None
     result_schema: dict[str, Any] = field(default_factory=lambda: TASK_RESULT_SCHEMA)
     system_prompt_mode: str = "replace"  # replace | append
+    # Auto-approved tools/rules (None = all of `tools`); rules always denied; extra env vars.
+    allowed_tools: list[str] | None = None
+    disallowed_tools: list[str] = field(default_factory=list)
+    env: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass

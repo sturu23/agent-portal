@@ -1,4 +1,5 @@
 import json
+import os
 import sys
 import time
 from decimal import Decimal
@@ -183,6 +184,9 @@ def test_build_args_replace_and_append(tmp_path):
     schema = json.loads(args[args.index("--json-schema") + 1])
     assert "knowledge_notes" in schema["required"]
 
+    assert args[args.index("--allowedTools") + 1] == "Read,Edit"
+    assert "--disallowedTools" not in args
+
     args = build_args(req(tmp_path, system_prompt_mode="append"), ["claude"])
     assert "--system-prompt" not in args
     assert "--exclude-dynamic-system-prompt-sections" in args
@@ -255,3 +259,32 @@ async def test_missing_binary_is_provider_error(tmp_path):
 
 async def _async_noop(_: Step) -> None:
     return None
+
+
+def test_build_args_limits_bash_to_rules(tmp_path):
+    r = req(
+        tmp_path,
+        tools=["Read", "Bash"],
+        allowed_tools=["Read", "Bash(pytest)", "Bash(pytest *)"],
+        disallowed_tools=["Edit(.claude/**)"],
+    )
+    args = build_args(r, ["claude"])
+    assert args[args.index("--tools") + 1] == "Read,Bash"
+    assert args[args.index("--allowedTools") + 1] == "Read,Bash(pytest),Bash(pytest *)"
+    assert args[args.index("--disallowedTools") + 1] == "Edit(.claude/**)"
+
+
+async def test_run_passes_extra_env_to_the_cli(fake_cli, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_FIXTURE", str(CLI / "dev_success.jsonl"))
+    monkeypatch.setenv("FAKE_ENV_OUT", str(tmp_path / "env.json"))
+
+    async def on_step(s: Step) -> None:
+        pass
+
+    env = {"VIRTUAL_ENV": str(tmp_path / "venv"), "PATH": "venv-bin" + os.pathsep + "rest"}
+    r = await fake_cli.run(req(tmp_path, env=env), on_step, _never)
+    assert r.outcome == Outcome.SUCCEEDED
+    sent = json.loads((tmp_path / "env.json").read_text(encoding="utf-8"))
+    assert sent["VIRTUAL_ENV"] == env["VIRTUAL_ENV"]
+    assert sent["PATH"].startswith("venv-bin")
+    assert sent["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] == "4000"

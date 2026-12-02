@@ -12,10 +12,10 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 2  # v2: builder agents return knowledge_notes (spec 6.1)
+SEED_PROMPT_VERSION = 3  # v3: builders run tests/lint before finishing (dev_commands)
 
-# Claude Code tool names. Bash permission rules are added per project in Phase 2/3
-# (after verifying the current CLI permission-rule syntax).
+# Claude Code tool names. Developer agents additionally get Bash limited to the
+# `dev_commands` setting (see app.core.dev_tools).
 READ_ONLY = ["Read", "Glob", "Grep"]
 CODER = [*READ_ONLY, "Edit", "Write"]
 WEB = ["WebSearch", "WebFetch"]
@@ -198,6 +198,25 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "provider_retry_attempts": 3,
         "provider_retry_backoff_s": [10, 60, 300],
         "check_timeout_s": 900,  # per check command
+    },
+    # Shell commands developer agents may run in their worktree (app.core.dev_tools).
+    # prefix: the command with any arguments; exact: only exactly this command line.
+    "dev_commands": {
+        "enabled": True,
+        "agents": ["backend_dev", "frontend_dev", "qa", "devops"],
+        "prefix": [
+            "pytest",
+            "python -m pytest",
+            "ruff",
+            "python -m ruff",
+            "mypy",
+            "python -m mypy",
+            "npm test",
+            "npm run test",
+            "npm run lint",
+            "npm run build",
+        ],
+        "exact": ["pip install -r requirements.txt", "python -m pip install -r requirements.txt"],
     },
     "approvals": {
         "approve_plan": True,

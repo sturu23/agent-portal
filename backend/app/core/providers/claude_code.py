@@ -11,7 +11,9 @@ Flags verified against the installed CLI (2.1.332, `claude --help`) and a smoke 
   call, so a run can overshoot by one call): result subtype `error_max_budget_usd`.
 - `--json-schema`: validated result in `result.structured_output`.
 - `--tools` (available) + `--allowedTools` (auto-approved) + `--permission-prompts none`
-  (anything else is denied, never waits for input).
+  (anything else is denied, never waits for input). Rules like `Bash(pytest *)` in
+  `--allowedTools` limit Bash to those commands (app.core.dev_tools); `--disallowedTools`
+  denies even what would be allowed.
 - `--no-session-persistence`, `--setting-sources project`, `--strict-mcp-config`,
   `--disable-slash-commands`: fresh, isolated session per run.
 - Do NOT use `--bare`: it skips OAuth, so the subscription login is not used.
@@ -53,6 +55,7 @@ CANCEL_POLL_S = 1.0
 
 def build_args(req: RunRequest, claude_bin: list[str]) -> list[str]:
     tools = ",".join(req.tools)
+    allowed = ",".join(req.tools if req.allowed_tools is None else req.allowed_tools)
     args = [
         *claude_bin,
         "-p",
@@ -65,7 +68,8 @@ def build_args(req: RunRequest, claude_bin: list[str]) -> list[str]:
         "--strict-mcp-config",
         "--disable-slash-commands",
         "--tools", tools,  # "" = no tools
-        *(("--allowedTools", tools) if tools else ()),
+        *(("--allowedTools", allowed) if allowed else ()),
+        *(("--disallowedTools", ",".join(req.disallowed_tools)) if req.disallowed_tools else ()),
         "--permission-prompts", "none",
         "--json-schema", json.dumps(req.result_schema, separators=(",", ":")),
     ]  # fmt: skip
@@ -317,7 +321,11 @@ class ClaudeCodeProvider:
         self.claude_bin = claude_bin
 
     async def run(self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel) -> RunResult:
-        env = {**os.environ, "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(req.max_output_tokens)}
+        env = {
+            **os.environ,
+            **req.env,
+            "CLAUDE_CODE_MAX_OUTPUT_TOKENS": str(req.max_output_tokens),
+        }
         proc = StreamProc(
             build_args(req, self.claude_bin), cwd=req.cwd, stdin_text=req.prompt, env=env
         )

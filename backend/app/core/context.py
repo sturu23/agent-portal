@@ -18,7 +18,21 @@ def approx_tokens(text: str) -> int:
     return (len(text) + 3) // 4
 
 
-def build_task_prompt(task: Task, project: Project, branch: str) -> tuple[str, dict[str, int]]:
+def commands_note(commands: list[str]) -> str:
+    return (
+        f"\nShell: you may run only these commands: {', '.join(commands)}. Before you "
+        "finish, run the tests and lint for what you changed and fix failures in this run."
+    )
+
+
+NO_COMMANDS_NOTE = (
+    "\nShell commands are unavailable in this run; the portal runs the checks after you finish."
+)
+
+
+def build_task_prompt(
+    task: Task, project: Project, branch: str, commands: list[str] | None = None
+) -> tuple[str, dict[str, int]]:
     criteria = "\n".join(f"- {c}" for c in task.acceptance_criteria) or "- (none given)"
     brief = (
         f"Task #{task.id}: {task.title}\n"
@@ -29,7 +43,7 @@ def build_task_prompt(task: Task, project: Project, branch: str) -> tuple[str, d
     rules = (
         f"\nYou are in this task's git worktree (branch {branch}). Work only here. "
         "Do not commit: the portal commits your changes."
-    )
+    ) + (commands_note(commands) if commands else "")
     sizes = {"task": approx_tokens(brief), "rules": approx_tokens(rules)}
     feedback = ""
     if task.feedback:

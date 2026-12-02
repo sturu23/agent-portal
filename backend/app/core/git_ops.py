@@ -83,6 +83,9 @@ NEVER_COMMIT = tuple(
         "**/__pycache__/**",
         "**/.pytest_cache/**",
         "**/.ruff_cache/**",
+        "**/.mypy_cache/**",
+        "**/.next/**",  # npm run build output
+        "**/.coverage",
     )
 )
 

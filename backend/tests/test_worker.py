@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import control
+from app.core import control, dev_tools, envs
 from app.core.events import commit
 from app.core.proc import run_cmd
 from app.core.providers.base import Outcome, RateLimit
@@ -103,6 +103,63 @@ async def test_success_commits_to_task_branch_then_checks(
     assert f"Task #{tid}: Add hello" in req.prompt
     types = (await session.scalars(select(Event.type).where(Event.task_id == tid))).all()
     assert "run.started" in types and "run.finished" in types
+
+
+async def test_developer_gets_allowlisted_commands_in_the_project_env(
+    client, session, project_id, dev_id, monkeypatch, tmp_path
+):
+    seen = {}
+
+    async def fake_prepare(env_root, slug, worktree, tools):
+        seen.update(slug=slug, worktree=worktree)
+        return envs.Env(root=env_root / slug, vars={"PATH": "venv-bin", "VIRTUAL_ENV": "v"})
+
+    monkeypatch.setattr(envs, "prepare", fake_prepare)
+    tid = await _task(client, project_id, dev_id)
+    provider = FakeProvider()
+    await _tick(provider)
+
+    req = provider.requests[0]
+    assert "Bash" in req.tools and "Bash" not in req.allowed_tools
+    assert "Bash(pytest *)" in req.allowed_tools and "Read" in req.allowed_tools
+    assert "Bash(pip install -r requirements.txt)" in req.allowed_tools
+    assert "Bash(pip install *)" not in req.allowed_tools
+    assert req.disallowed_tools == list(dev_tools.DENY_RULES)
+    assert req.env == {"PATH": "venv-bin", "VIRTUAL_ENV": "v"}
+    assert "Shell: you may run only these commands: pytest," in req.prompt
+    assert seen["slug"] == "shop" and Path(seen["worktree"]).name == f"task-{tid}"
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.CHECKS
+
+
+async def test_env_error_runs_without_commands(client, session, project_id, dev_id, monkeypatch):
+    async def broken(*a, **kw):
+        raise envs.EnvError("pip install failed: no such package")
+
+    monkeypatch.setattr(envs, "prepare", broken)
+    tid = await _task(client, project_id, dev_id)
+    provider = FakeProvider()
+    await _tick(provider)
+
+    req = provider.requests[0]
+    assert "Bash" not in req.tools
+    assert not any(t.startswith("Bash") for t in req.allowed_tools)
+    assert "Shell commands are unavailable in this run" in req.prompt
+    ev = await session.scalar(select(Event).where(Event.task_id == tid, Event.type == "env.error"))
+    assert ev is not None and "no such package" in ev.message
+    assert (await _get(session, Task, tid)).status == TaskStatus.CHECKS
+
+
+async def test_commands_off_keeps_agent_tools(client, session, project_id, dev_id):
+    cfg = await get_setting(session, "dev_commands")
+    await set_setting(session, "dev_commands", {**cfg, "enabled": False})
+    await commit(session)
+    await _task(client, project_id, dev_id)
+    provider = FakeProvider()
+    await _tick(provider)
+    req = provider.requests[0]
+    assert "Bash" not in req.tools and req.allowed_tools == req.tools
+    assert req.env == {} and "Shell:" not in req.prompt
 
 
 async def test_dependent_waits_for_merge(client, session, project_id, dev_id):

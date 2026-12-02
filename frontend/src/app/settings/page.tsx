@@ -17,6 +17,8 @@ const DESCRIPTIONS: Record<string, string> = {
     "Auto-pause the worker when Claude Pro usage reaches these % (5-hour / 7-day window); it resumes after the reset.",
   provider: 'Claude Code CLI. system_prompt_mode: "replace" (fewer tokens) or "append" (after Claude Code\'s own prompt).',
   pipeline: "Review rounds, check-fix attempts and provider retries.",
+  dev_commands:
+    "Shell commands developer agents may run in their worktree (tests, lint, build). prefix = with any arguments, exact = only that command line. agents = which agents get them.",
   approvals: "Approval gates and the token threshold that requires approval before a run.",
   context: "Context pack size limits and memory settings.",
   router: "Model routing rules, escalation chain and Opus over-budget behaviour.",

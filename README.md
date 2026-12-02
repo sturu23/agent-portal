@@ -159,6 +159,10 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    `typecheck` and `test` scripts of each `package.json`, or your own commands
    (Project → Settings → Pipeline). "Nothing to run" (no tests yet, no lint config) passes.
    Failures send only the trimmed output back to the developer.
+   Developers (backend, frontend, QA, DevOps) also run the tests and lint themselves before
+   they finish: they get Bash limited to an allowlist (pytest, ruff, mypy, `npm test`,
+   `npm run lint/build`, `pip install -r requirements.txt`) in the project's environment,
+   editable in Settings → `dev_commands`. Anything else is denied without a prompt.
 5. **Dependencies** are installed into the project's environment under `ENV_ROOT` (one venv;
    `npm ci` per package folder, linked into the worktree), only when `requirements*.txt`,
    `pyproject.toml`, `package.json` or the lock file changed. An install failure blocks the

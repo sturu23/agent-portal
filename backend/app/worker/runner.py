@@ -7,17 +7,18 @@ checks → review → my approval → merge). No changes at all → `done` direc
 import asyncio
 import contextlib
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import activity, approvals, control, git_ops, router, usage
+from app.core import activity, approvals, checks, control, dev_tools, envs, git_ops, router, usage
 from app.core import tasks as task_core
-from app.core.context import build_task_prompt
+from app.core.context import NO_COMMANDS_NOTE, build_task_prompt
 from app.core.events import commit, emit, publish_live
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
 from app.core.settings_store import effective_budgets, get_setting
@@ -41,6 +42,8 @@ class Claim:
     agent_name: str
     worktree: git_ops.Worktree
     request: RunRequest
+    project_slug: str = ""
+    project_config: dict[str, Any] = field(default_factory=dict)
 
 
 def _fmt_tokens(n: int) -> str:
@@ -162,7 +165,10 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
         await commit(session)
         return None
 
-    prompt, sizes = build_task_prompt(task, project, wt.branch)
+    dt = dev_tools.for_agent(
+        agent.key, list(agent.allowed_tools), await get_setting(session, "dev_commands")
+    )
+    prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands)
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
     account = await usage.claude_account(session)
 
@@ -208,14 +214,18 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             system_prompt=agent.system_prompt,
             prompt=prompt,
             cwd=wt.path,
-            tools=list(agent.allowed_tools),
+            tools=dt.tools,
             max_turns=agent.max_turns,
             max_tool_calls=agent.max_tool_calls,
             timeout_s=agent.timeout_s,
             max_output_tokens=agent.max_output_tokens,
             max_budget_usd=budget_left,
             system_prompt_mode=mode,
+            allowed_tools=dt.allowed,
+            disallowed_tools=dt.disallowed,
         ),
+        project_slug=project.slug,
+        project_config=dict(project.config or {}),
     )
 
 
@@ -233,9 +243,50 @@ async def execute(
     active = active_run_ids if active_run_ids is not None else set()
     active.add(c.run_id)
     try:
+        await prepare_commands(sm, c)
         await _run_and_finalize(sm, provider, c)
     finally:
         active.discard(c.run_id)
+
+
+async def prepare_commands(sm: async_sessionmaker[AsyncSession], c: Claim) -> None:
+    """Give the agent's shell the project env (venv + tools first on PATH).
+
+    Runs outside the row lock (installs can take minutes; the run is in `active_run_ids`,
+    so lease recovery skips it). If the env can't be prepared, the run goes on without
+    shell commands; the checks stage then reports the environment error to me.
+    """
+    req = c.request
+    if dev_tools.BASH not in req.tools or req.allowed_tools is None:
+        return
+    if dev_tools.BASH in req.allowed_tools:
+        return  # unrestricted Bash chosen by the user: nothing to set up
+    try:
+        _, tools = checks.plan(c.worktree.path, c.project_config)
+        env = await envs.prepare(
+            get_settings().env_root_path(), c.project_slug, c.worktree.path, tools
+        )
+        req.env = {**req.env, **env.vars}
+        return
+    except (envs.EnvError, OSError) as e:
+        error = str(e)
+    dt = dev_tools.without_commands(
+        dev_tools.DevTools(req.tools, req.allowed_tools, req.disallowed_tools)
+    )
+    req.tools, req.allowed_tools = dt.tools, dt.allowed
+    req.prompt += NO_COMMANDS_NOTE
+    async with sm() as session:
+        emit(
+            session,
+            "env.error",
+            actor="system",
+            project_id=c.project_id,
+            task_id=c.task_id,
+            run_id=c.run_id,
+            message=f"No shell commands for this run (environment error): {error[:300]}",
+            data={"error": error},
+        )
+        await commit(session)
 
 
 async def classify_if_needed(
