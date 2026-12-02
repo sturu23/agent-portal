@@ -19,6 +19,8 @@ const DESCRIPTIONS: Record<string, string> = {
   pipeline: "Review rounds, check-fix attempts and provider retries.",
   dev_commands:
     "Shell commands developer agents may run in their worktree (tests, lint, build). prefix = with any arguments, exact = only that command line. agents = which agents get them.",
+  smoke:
+    "Smoke check after a goal's tasks are merged: QA starts the app (FastAPI / Next.js / Vite, or project config) and probes its routes. No tokens. Failures create fix tasks.",
   goals:
     "Goal loop: when all tasks of a plan are done the CTO checks the goal and completes it or adds follow-up tasks (max rounds, max tasks per round).",
   approvals: "Approval gates and the token threshold that requires approval before a run.",

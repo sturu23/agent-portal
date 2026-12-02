@@ -21,6 +21,7 @@ class PlanStatus(StrEnum):
     REJECTED = "rejected"
     FAILED = "failed"
     # Goal loop (autonomy 2a): all tasks closed -> CTO checks the goal against what was built.
+    SMOKE = "smoke"  # QA starts the finished app and probes it (no tokens)
     VERIFYING = "verifying"
     COMPLETED = "completed"  # the goal is met
     NEEDS_INPUT = "needs_input"  # the CTO or the round limit wants a human decision

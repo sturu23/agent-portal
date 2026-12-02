@@ -13,7 +13,7 @@ from app.core.events import commit
 from app.core.providers.base import Outcome, RunRequest, RunResult, Usage
 from app.core.settings_store import get_setting, set_setting
 from app.db.enums import PlanStatus, RunKind, RunStatus, TaskStatus
-from app.db.models import Agent, Approval, Event, Plan, Run, Task
+from app.db.models import Agent, Approval, Event, Plan, Project, Run, Task
 from app.db.session import get_sessionmaker
 from app.worker.engine import Worker
 
@@ -62,6 +62,14 @@ def worktree_root(monkeypatch, tmp_path) -> Path:
     root = tmp_path / "worktrees"
     monkeypatch.setattr(get_settings(), "worktree_root", str(root))
     return root
+
+
+@pytest.fixture(autouse=True)
+async def smoke_off(session):
+    """Goal tests run without the smoke step; the smoke tests below switch it on."""
+    cfg = await get_setting(session, "smoke")
+    await set_setting(session, "smoke", {**cfg, "enabled": False})
+    await commit(session)
 
 
 @pytest.fixture
@@ -264,3 +272,98 @@ async def test_goals_setting_is_validated(client):
 def test_diff_size_ignores_file_headers():
     assert goals.diff_size(DIFF) == (2, 1)
     assert goals.diff_size(None) == (0, 0)
+
+
+# --- smoke check before the CTO looks ---------------------------------------------------------
+
+DEAD_APP = {
+    "name": "backend",
+    "cmd": ["python", "-c", "import sys; print('bad config'); sys.exit(3)"],
+}
+WEB_APP = {
+    "name": "web",
+    "kind": "frontend",
+    "cmd": "python -m http.server {port} --bind 127.0.0.1",
+    "probes": ["/"],
+}
+
+
+async def enable_smoke(session, project_id, apps=None, **cfg_over):
+    cfg = await get_setting(session, "smoke")
+    await set_setting(session, "smoke", {**cfg, "enabled": True})
+    goals_cfg = await get_setting(session, "goals")
+    await set_setting(session, "goals", {**goals_cfg, **cfg_over})
+    project = await session.get(Project, project_id)
+    project.config = {"smoke": {"apps": apps}} if apps else {}
+    await commit(session)
+
+
+async def test_failed_smoke_creates_fix_tasks_then_the_cto_sees_the_report(
+    client, session, project_id, dev_id
+):
+    await enable_smoke(session, project_id, [DEAD_APP], max_goal_rounds=1)
+    plan = await make_plan(session, project_id, dev_id)
+    plan_id = plan.id
+    provider = GoalProvider()
+    await tick(provider)  # all closed -> smoke -> fails -> fix task (round 1)
+
+    plan = await reload(session, plan_id)
+    assert plan.status == PlanStatus.APPROVED and plan.rounds == 1
+    fix = await session.scalar(select(Task).where(Task.title.like("Fix smoke check%")))
+    assert fix.created_by == "qa" and fix.plan_id == plan_id and fix.scheduled
+    assert fix.labels == ["smoke-fix"] and "exited with code 3" in fix.description
+    assert "bad config" in fix.description
+    assert provider.requests == []  # the CTO is not asked while fixes are pending
+    types = (await session.scalars(select(Event.type).order_by(Event.id))).all()
+    assert types.index("goal.smoke_started") < types.index("goal.smoke_failed")
+
+    fix.status = TaskStatus.DONE
+    await commit(session)
+    await tick(provider)  # smoke fails again; no rounds left -> the CTO decides
+    plan = await reload(session, plan_id)
+    assert plan.status == PlanStatus.VERIFYING and "did not start" in plan.verification["smoke"]
+    await tick(provider)
+    assert "Smoke check of the running app:" in provider.requests[0].prompt
+    assert "backend: did not start" in provider.requests[0].prompt
+    assert (await reload(session, plan_id)).status == PlanStatus.COMPLETED
+
+
+async def test_passing_smoke_goes_on_to_the_cto(client, session, project_id, dev_id):
+    await enable_smoke(session, project_id, [WEB_APP])
+    plan = await make_plan(session, project_id, dev_id)
+    plan_id = plan.id
+    provider = GoalProvider()
+    await tick(provider)
+    plan = await reload(session, plan_id)
+    assert plan.status == PlanStatus.VERIFYING and plan.rounds == 0
+    assert plan.verification["smoke"] == "web: ok (1 probes)"
+    await tick(provider)
+    assert "web: ok (1 probes)" in provider.requests[0].prompt
+    assert (await reload(session, plan_id)).status == PlanStatus.COMPLETED
+
+
+async def test_no_app_to_run_skips_smoke_quietly(client, session, project_id, dev_id):
+    await enable_smoke(session, project_id)  # the test repo only has a README
+    plan = await make_plan(session, project_id, dev_id)
+    plan_id = plan.id
+    provider = GoalProvider()
+    await tick(provider)
+    plan = await reload(session, plan_id)
+    assert plan.status == PlanStatus.VERIFYING and plan.verification["smoke"] is None
+    ev = await session.scalar(select(Event).where(Event.type == "goal.smoke_skipped"))
+    assert "no app detected" in ev.message
+    await tick(provider)
+    assert "Smoke check" not in provider.requests[0].prompt
+
+
+async def test_project_can_turn_smoke_off(client, session, project_id, dev_id):
+    await enable_smoke(session, project_id)
+    project = await session.get(Project, project_id)
+    project.config = {"smoke": {"enabled": False}}
+    await commit(session)
+    plan = await make_plan(session, project_id, dev_id)
+    plan_id = plan.id
+    provider = GoalProvider()
+    await tick(provider)  # straight to the CTO
+    assert len(provider.requests) == 1
+    assert (await reload(session, plan_id)).status == PlanStatus.COMPLETED

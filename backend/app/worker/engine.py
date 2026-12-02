@@ -21,13 +21,14 @@ from app.core.providers.base import Provider
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import pipeline, planner, triager, verifier
+from app.worker import pipeline, planner, smoker, triager, verifier
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
 # Keys of `Worker.running`: tasks use their id, CTO jobs a negative offset id.
 VERIFY_KEY_BASE = 1_000_000
 TRIAGE_KEY_BASE = 2_000_000
+SMOKE_KEY_BASE = 3_000_000
 
 
 def plan_key(plan_id: int) -> int:
@@ -36,6 +37,10 @@ def plan_key(plan_id: int) -> int:
 
 def verify_key(plan_id: int) -> int:
     return -(VERIFY_KEY_BASE + plan_id)
+
+
+def smoke_key(plan_id: int) -> int:
+    return -(SMOKE_KEY_BASE + plan_id)
 
 
 def triage_key(task_id: int) -> int:
@@ -168,7 +173,8 @@ class Worker:
                 i for i in await goals.verifying_plans(s) if verify_key(i) not in self.running
             ]
             triage_ids = [i for i in await triage.pending(s) if triage_key(i) not in self.running]
-            cto_jobs = plan_ids or verify_ids or triage_ids
+            smoke_ids = [i for i in await goals.smoke_plans(s) if smoke_key(i) not in self.running]
+            cto_jobs = plan_ids or verify_ids or triage_ids or smoke_ids
             if not cto_jobs and await queue.rebuild(s) == 0:
                 return []
             try:
@@ -190,6 +196,11 @@ class Worker:
         for plan_id in verify_ids[: max(slots, 0)]:  # quick CTO checks that unblock goals
             t = asyncio.create_task(self._verify(provider, plan_id))
             self.running[verify_key(plan_id)] = t
+            started.append(t)
+            slots -= 1
+        for plan_id in smoke_ids[: max(slots, 0)]:  # no tokens: runs the finished app
+            t = asyncio.create_task(self._smoke(plan_id))
+            self.running[smoke_key(plan_id)] = t
             started.append(t)
             slots -= 1
         for task_id in triage_ids[: max(slots, 0)]:  # unblock stuck tasks before new work
@@ -227,6 +238,14 @@ class Worker:
             log.exception("verification of plan %s crashed", plan_id)
         finally:
             self.running.pop(verify_key(plan_id), None)
+
+    async def _smoke(self, plan_id: int) -> None:
+        try:
+            await smoker.execute(self.sm, plan_id)
+        except Exception:
+            log.exception("smoke check of plan %s crashed", plan_id)
+        finally:
+            self.running.pop(smoke_key(plan_id), None)
 
     async def _triage(self, provider: Provider, task_id: int) -> None:
         try:

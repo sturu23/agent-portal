@@ -170,19 +170,26 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    **Resume checks**.
 6. **Review**: the reviewer sees only the diff and the acceptance criteria. Rejections go back to
    the developer with short notes; after 2 rounds the task is blocked for your decision.
-7. **Goal check**: when every task of a plan is done, the CTO gets a short summary (task
+7. **Smoke check** (no tokens): when every task of a plan is merged, QA starts the finished
+   app in a throwaway checkout of `main` (FastAPI via uvicorn, Next.js / Vite via `npm run dev`,
+   on free 127.0.0.1 ports), hits every GET route without parameters / every static page and
+   stops it again. Failures become fix tasks (one per failing app, counted as a goal round) and
+   the report goes to the CTO's goal check. Settings → `smoke`; per project
+   `config.smoke = {"enabled": false}` or `{"apps": [{"name", "cmd" with {port}, "cwd", "kind",
+   "ready_path", "probes", "env"}]}` for other stacks.
+8. **Goal check**: when every task of a plan is done, the CTO gets a short summary (task
    results, diff sizes, no code, no tools) and either completes the goal or creates follow-up
    tasks (scheduled automatically, at most `goals.max_goal_rounds` times); after that, or if it
    needs a human decision, you get an approval (approve = accept the goal, reject with a note =
    one more check). Settings → `goals`.
-8. **Blocked tasks**: a task blocked by a real failure (agent stuck, same check error twice,
+9. **Blocked tasks**: a task blocked by a real failure (agent stuck, same check error twice,
    review rejected in every round, merge conflicts again, no model left) gets one CTO triage
    run on a summary of what happened: rewrite the brief, reassign it, split it, or escalate to
    you (an approval with the CTO's question; your note goes to the developer). At most one
    triage per task. Settings → `goals.triage`.
-9. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
+10. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
    **Approve all merges**. Rejecting a merge with a note sends the note to the developer.
-10. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
+11. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
    again first. Then `main` is fast-forwarded (linear history) and the worktree and branch
    are removed. Your checkout of `main` is updated only if it has no uncommitted changes;
    otherwise the task blocks until you commit or stash, then **Resume merge**. A conflict goes

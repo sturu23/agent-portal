@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import exists, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import approvals, planning
+from app.core import approvals, planning, smoke
 from app.core.events import emit
 from app.core.settings_store import get_setting
 from app.db.enums import (
@@ -97,9 +97,21 @@ async def mark_ready(session: AsyncSession) -> list[int]:
         .with_for_update(skip_locked=True, of=Plan)
     )
     verify = bool((await get_setting(session, "goals")).get("verify", True))
+    smoke_cfg = await get_setting(session, "smoke")
     moved = []
     for plan in (await session.scalars(q)).all():
-        if verify:
+        project = await session.get(Project, plan.project_id)
+        if project is not None and smoke.enabled(project.config or {}, smoke_cfg):
+            plan.status = P.SMOKE
+            emit(
+                session,
+                "goal.smoke_queued",
+                actor="system",
+                project_id=plan.project_id,
+                message=f"All tasks of plan #{plan.id} are closed: QA smoke-checks the app",
+                data={"plan_id": plan.id, "round": plan.rounds},
+            )
+        elif verify:
             plan.status = P.VERIFYING
             emit(
                 session,
@@ -121,6 +133,74 @@ async def mark_ready(session: AsyncSession) -> list[int]:
             )
         moved.append(plan.id)
     return moved
+
+
+async def smoke_plans(session: AsyncSession) -> list[int]:
+    q = (
+        select(Plan.id)
+        .join(Project, Project.id == Plan.project_id)
+        .where(
+            Plan.status == P.SMOKE,
+            Project.deleted_at.is_(None),
+            Project.status == ProjectStatus.ACTIVE,
+        )
+        .order_by(Plan.id)
+    )
+    return list((await session.scalars(q)).all())
+
+
+async def after_smoke(
+    session: AsyncSession, plan: Plan, project: Project, report: smoke.SmokeReport
+) -> None:
+    """Store the smoke report; failures become fix tasks (a goal round), else on to the CTO."""
+    cfg = await get_setting(session, "goals")
+    v = dict(plan.verification or {})
+    v["smoke"] = report.text() if report.ran else None  # "not run" is only an event
+    plan.verification = v
+    if report.ran and not report.passed:
+        emit(
+            session,
+            "goal.smoke_failed",
+            actor="qa",
+            project_id=project.id,
+            message=f"Smoke check of plan #{plan.id} failed: {report.text(400)}",
+            data={"plan_id": plan.id},
+        )
+        agents = {a.key: a.id for a in await planning.assignable_agents(session)}
+        if plan.rounds < int(cfg.get("max_goal_rounds", 2)) and agents:
+            data = {
+                "milestones": [],
+                "tasks": smoke.fix_tasks(report, plan.rounds + 1, set(agents)),
+            }
+            created = await planning.create_tasks(
+                session, data, agents, project_id=plan.project_id, plan_id=plan.id, actor="qa"
+            )
+            if created:
+                plan.rounds += 1
+                plan.status = P.APPROVED
+                emit(
+                    session,
+                    "goal.follow_up",
+                    actor="qa",
+                    project_id=project.id,
+                    message=f"Plan #{plan.id}: {len(created)} smoke fix tasks (round {plan.rounds})",
+                    data={"plan_id": plan.id, "task_ids": created, "round": plan.rounds},
+                )
+                return
+    else:
+        emit(
+            session,
+            "goal.smoke_passed" if report.ran else "goal.smoke_skipped",
+            actor="qa",
+            project_id=project.id,
+            message=f"Smoke check of plan #{plan.id}: " + (report.text(400) or "nothing to run"),
+            data={"plan_id": plan.id},
+        )
+    # passed, nothing to run, or no rounds left: the CTO judges (it sees the smoke report)
+    if bool(cfg.get("verify", True)):
+        plan.status = P.VERIFYING
+    else:
+        plan.status, plan.decided_at = P.COMPLETED, datetime.now(UTC)
 
 
 async def verifying_plans(session: AsyncSession) -> list[int]:

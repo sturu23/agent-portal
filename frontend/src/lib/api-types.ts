@@ -1153,7 +1153,7 @@ export interface components {
          * PlanStatus
          * @enum {string}
          */
-        PlanStatus: "queued" | "planning" | "pending_approval" | "approved" | "rejected" | "failed" | "verifying" | "completed" | "needs_input";
+        PlanStatus: "queued" | "planning" | "pending_approval" | "approved" | "rejected" | "failed" | "smoke" | "verifying" | "completed" | "needs_input";
         /** ProjectCreate */
         ProjectCreate: {
             /**

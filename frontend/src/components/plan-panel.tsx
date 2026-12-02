@@ -204,6 +204,12 @@ function PlanStatusLine({ plan, paused }: { plan: Plan; paused: boolean }) {
           {paused && <span className="text-amber-300"> (worker paused: nothing runs until it resumes)</span>}.
         </div>
       );
+    case "smoke":
+      return (
+        <div className={cn(box, "border-violet-700/60 text-violet-200")}>
+          <Loader2 className="size-4 animate-spin" /> All tasks are merged: QA is starting the app to smoke-check it…
+        </div>
+      );
     case "verifying":
       return (
         <div className={cn(box, "border-violet-700/60 text-violet-200")}>
@@ -252,7 +258,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
     queryKey: ["plans", projectId],
     queryFn: () => api.plans.list(projectId),
     refetchInterval: (q) =>
-      q.state.data?.some((p) => p.status === "queued" || p.status === "planning" || p.status === "verifying") ? 4_000 : false,
+      q.state.data?.some((p) => p.status === "queued" || p.status === "planning" || p.status === "verifying" || p.status === "smoke") ? 4_000 : false,
   });
   const worker = useQuery({ queryKey: ["worker"], queryFn: api.worker.status, refetchInterval: 15_000 });
   const create = useMutation({

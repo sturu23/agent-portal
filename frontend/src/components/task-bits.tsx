@@ -32,6 +32,7 @@ const STATUS_STYLE: Record<string, string> = {
   pending_approval: "border-amber-500 text-amber-400",
   approved: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
   rejected: "border-zinc-500 text-zinc-300",
+  smoke: "border-violet-500 bg-violet-500/10 text-violet-300",
   verifying: "border-violet-500 bg-violet-500/10 text-violet-300",
   completed: "border-emerald-600 bg-emerald-500/10 text-emerald-400",
   needs_input: "border-amber-600 bg-amber-500/10 text-amber-400",

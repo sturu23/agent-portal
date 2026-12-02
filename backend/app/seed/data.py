@@ -222,6 +222,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
     # against what was built and either completes it or creates follow-up tasks.
     # triage: the CTO looks once at each task blocked by a real failure (autonomy 2b).
     "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6, "triage": True},
+    # Smoke check (autonomy 3): after a goal's tasks are merged, start the app and probe it.
+    "smoke": {"enabled": True, "startup_timeout_s": 90, "probe_timeout_s": 20, "max_probes": 25},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,

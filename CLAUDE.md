@@ -40,5 +40,9 @@ Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build pha
   `worker/pipeline.execute`). A task is `done` only after its merge; dependents wait for that.
 - Developer Bash = `--tools Bash` + only `Bash(cmd *)` rules in `--allowedTools` (`app.core.dev_tools`).
   Never put bare `Bash` in `--allowedTools` (allows every command).
+- Goal loop (worker tick, status-driven): all plan tasks closed → plan `smoke` (`core/smoke.py`, no tokens)
+  → `verifying` (tool-less CTO run, `worker/cto_job.py`) → `completed` | follow-up tasks | `needs_input`.
+  Blocked tasks that failed for real use `task_core.block_for_triage` (one CTO triage max); plain
+  `change_status(BLOCKED)` is for config/env/approval waits.
 - Worktree `node_modules` are links into `ENV_ROOT`: unlink them (`envs.remove_links`), never rmtree through them.
   Check byproducts never get committed (`git_ops.NEVER_COMMIT`).

@@ -45,6 +45,11 @@ def validate_setting(key: str, value: Any) -> None:
         raise Invalid('provider.system_prompt_mode must be "replace" or "append"')
     if key == "dev_commands":
         dev_tools.validate(value)
+    if key == "smoke":
+        for k in ("startup_timeout_s", "probe_timeout_s", "max_probes"):
+            v = value.get(k, 1)
+            if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 600:
+                raise Invalid(f"smoke.{k} must be an integer from 1 to 600")
     if key == "goals":
         for k in ("max_goal_rounds", "max_follow_up_tasks"):
             v = value.get(k, 1)
