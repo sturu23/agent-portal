@@ -11,6 +11,8 @@ FEEDBACK_SOURCES = {
     "checks": "automated checks failed",
     "review": "code review rejected it",
     "conflict": "merge conflict with main",
+    "triage": "the CTO changed this task after it got stuck",
+    "answer": "the project owner answered the CTO's question",
 }
 
 

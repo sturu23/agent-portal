@@ -216,6 +216,10 @@ async def test_agent_blocked_and_limit_outcomes(client, session, project_id, dev
     await _tick(FakeProvider(outcome=Outcome.AGENT_BLOCKED, error="which DB?"))
     t = await _get(session, Task, a)
     assert t.status == TaskStatus.BLOCKED and t.blocked_reason == "which DB?"
+    assert t.needs_triage and t.triage_count == 0  # a real failure: the CTO looks at it once
+    cfg = await get_setting(session, "goals")
+    await set_setting(session, "goals", {**cfg, "triage": False})  # keep the slot for task b
+    await commit(session)
 
     b = await _task(client, project_id, dev_id, "Too long", model_override="claude-sonnet-5-5")
     await _tick(FakeProvider(outcome=Outcome.LIMIT, error="max turns reached", result=None))

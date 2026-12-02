@@ -175,9 +175,14 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    tasks (scheduled automatically, at most `goals.max_goal_rounds` times); after that, or if it
    needs a human decision, you get an approval (approve = accept the goal, reject with a note =
    one more check). Settings → `goals`.
-8. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
+8. **Blocked tasks**: a task blocked by a real failure (agent stuck, same check error twice,
+   review rejected in every round, merge conflicts again, no model left) gets one CTO triage
+   run on a summary of what happened: rewrite the brief, reassign it, split it, or escalate to
+   you (an approval with the CTO's question; your note goes to the developer). At most one
+   triage per task. Settings → `goals.triage`.
+9. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
    **Approve all merges**. Rejecting a merge with a note sends the note to the developer.
-9. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
+10. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
    again first. Then `main` is fast-forwarded (linear history) and the worktree and branch
    are removed. Your checkout of `main` is updated only if it has no uncommitted changes;
    otherwise the task blocks until you commit or stash, then **Resume merge**. A conflict goes

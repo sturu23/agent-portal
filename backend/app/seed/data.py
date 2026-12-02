@@ -220,7 +220,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
     },
     # Goal loop (autonomy 2a): when all tasks of a plan are closed, the CTO checks the goal
     # against what was built and either completes it or creates follow-up tasks.
-    "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6},
+    # triage: the CTO looks once at each task blocked by a real failure (autonomy 2b).
+    "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6, "triage": True},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,

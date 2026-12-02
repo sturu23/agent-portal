@@ -107,7 +107,7 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
 
     choice = await _route(session, task, agent)
     if choice.blocked:
-        task_core.change_status(session, task, S.BLOCKED, actor="system", reason=choice.blocked)
+        task_core.block_for_triage(session, task, actor="system", reason=choice.blocked)
         await commit(session)
         return None
     if choice.gate == "opus":
@@ -493,8 +493,8 @@ async def _agent_failed(
     nxt = await _route(session, task, agent) if agent else None
     if nxt is None or nxt.blocked:
         why = nxt.blocked if nxt else "agent missing"
-        task_core.change_status(
-            session, task, S.BLOCKED, actor="system", reason=f"{why}; last error: {error}"
+        task_core.block_for_triage(
+            session, task, actor="system", reason=f"{why}; last error: {error}"
         )
         return
     task_core.change_status(
@@ -553,7 +553,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
                 session, task, target, actor="user", reason="run cancelled by user"
             )
         elif outcome == Outcome.AGENT_BLOCKED:
-            task_core.change_status(session, task, S.BLOCKED, actor=actor, reason=error)
+            task_core.block_for_triage(session, task, actor=actor, reason=error or "agent blocked")
         elif outcome == Outcome.USAGE_LIMITED:
             task_core.change_status(
                 session, task, S.READY, actor="system", reason="Claude usage limit reached"

@@ -248,7 +248,7 @@ async def _checks_done(
     if same or task.check_attempts >= limit:
         why = "same check error twice in a row" if same else f"checks failed {limit} times"
         task.feedback, task.feedback_kind = failure, "checks"
-        task_core.change_status(session, task, S.BLOCKED, actor="system", reason=why, stage="dev")
+        task_core.block_for_triage(session, task, actor="system", reason=why)
         return
     await send_back(
         session,
@@ -489,13 +489,11 @@ async def _rejected(session: AsyncSession, task: Task, c: runner.Claim, r: dict[
     limit = int((await get_setting(session, "pipeline")).get("max_review_rounds") or 2)
     if task.review_round >= limit:
         task.feedback, task.feedback_kind = notes, "review"
-        task_core.change_status(
+        task_core.block_for_triage(
             session,
             task,
-            S.BLOCKED,
             actor=c.agent_key,
-            reason=f"rejected in {task.review_round} review rounds; your call",
-            stage="dev",
+            reason=f"rejected in {task.review_round} review rounds",
         )
         return
     await send_back(

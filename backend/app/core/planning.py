@@ -243,30 +243,32 @@ async def apply(session: AsyncSession, plan: Plan) -> list[int]:
     problems = validate(data, set(agents))
     if problems:
         raise Invalid("; ".join(problems))
-    return await create_tasks(session, plan, data, agents)
+    return await create_tasks(session, data, agents, project_id=plan.project_id, plan_id=plan.id)
 
 
 async def create_tasks(
     session: AsyncSession,
-    plan: Plan,
     data: dict[str, Any],
     agents: dict[str, int],
     *,
+    project_id: int,
+    plan_id: int | None,
     actor: str = "cto",
 ) -> list[int]:
-    """Create (validated) milestones + tasks of `data` under `plan` and schedule them.
+    """Create (validated) milestones + tasks of `data` and schedule them.
 
-    Used for the approved plan and for the CTO's follow-up tasks (goal loop).
+    Used for the approved plan, the CTO's follow-up tasks (goal loop) and the pieces of a
+    split task (triage; `plan_id` may be None for tasks outside a plan).
     """
     ms_ids: dict[str, int] = {}
     base = await session.scalar(
         select(Milestone.position)
-        .where(Milestone.project_id == plan.project_id)
+        .where(Milestone.project_id == project_id)
         .order_by(Milestone.position.desc())
     )
     for n, m in enumerate(data.get("milestones") or []):
         ms = Milestone(
-            project_id=plan.project_id,
+            project_id=project_id,
             title=str(m["title"])[:300],
             description=str(m.get("description") or ""),
             position=(base or 0) + n + 1,
@@ -284,21 +286,21 @@ async def create_tasks(
         ready = [k for k in pending if all(d in ids for d in tasks[k].get("depends_on") or [])]
         for k in ready:
             t = tasks[k]
-            dup = await task_core.find_duplicate(session, plan.project_id, t["title"])
+            dup = await task_core.find_duplicate(session, project_id, t["title"])
             if dup is not None:
                 ids[k] = dup
                 emit(
                     session,
                     "plan.task_reused",
                     actor="cto",
-                    project_id=plan.project_id,
+                    project_id=project_id,
                     task_id=dup,
-                    message=f"Plan #{plan.id}: '{t['title']}' already exists as task #{dup}",
+                    message=f"Plan #{plan_id}: '{t['title']}' already exists as task #{dup}",
                 )
             else:
                 task = await task_core.create_task(
                     session,
-                    project_id=plan.project_id,
+                    project_id=project_id,
                     title=str(t["title"])[:300],
                     description=str(t.get("description") or ""),
                     acceptance_criteria=[str(c) for c in t.get("acceptance_criteria") or []],
@@ -308,7 +310,7 @@ async def create_tasks(
                     complexity=int(t["complexity"]),
                     risk=t["risk"],
                     complexity_reason=str(t.get("reason") or "")[:500],
-                    plan_id=plan.id,
+                    plan_id=plan_id,
                     milestone_id=ms_ids.get(t.get("milestone") or ""),
                     depends_on=[ids[d] for d in t.get("depends_on") or []],
                     allow_duplicate=True,

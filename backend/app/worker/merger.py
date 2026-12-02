@@ -113,13 +113,8 @@ async def _finish(
         )
         if (rounds or 0) >= MAX_CONFLICT_ROUNDS:
             task.feedback, task.feedback_kind = feedback, "conflict"
-            task_core.change_status(
-                session,
-                task,
-                S.BLOCKED,
-                actor="system",
-                reason=f"merge conflicts again: {files}",
-                stage="dev",
+            task_core.block_for_triage(
+                session, task, actor="system", reason=f"merge conflicts again: {files}"
             )
             return
         await pipeline.send_back(

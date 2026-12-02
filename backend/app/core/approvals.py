@@ -120,6 +120,10 @@ async def decide(
         await _merge_decided(session, task, approve=approve, note=note)
     elif ap.kind in (K.COST, K.OPUS) and approve and S(task.status) == S.BLOCKED:
         await task_core.schedule_task(session, task)
+    elif ap.kind == K.BLOCKED and approve and S(task.status) == S.BLOCKED:
+        if note:  # my answer to the CTO's question goes to the developer
+            task.feedback, task.feedback_kind = f"{note.strip()}", "answer"
+        await task_core.schedule_task(session, task)
 
 
 async def _merge_decided(

@@ -14,19 +14,20 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, goals, queue, usage
+from app.core import control, goals, queue, triage, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import pipeline, planner, verifier
+from app.worker import pipeline, planner, triager, verifier
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
 # Keys of `Worker.running`: tasks use their id, CTO jobs a negative offset id.
 VERIFY_KEY_BASE = 1_000_000
+TRIAGE_KEY_BASE = 2_000_000
 
 
 def plan_key(plan_id: int) -> int:
@@ -35,6 +36,10 @@ def plan_key(plan_id: int) -> int:
 
 def verify_key(plan_id: int) -> int:
     return -(VERIFY_KEY_BASE + plan_id)
+
+
+def triage_key(task_id: int) -> int:
+    return -(TRIAGE_KEY_BASE + task_id)
 
 
 class ProviderUnavailable(RuntimeError):
@@ -162,7 +167,9 @@ class Worker:
             verify_ids = [
                 i for i in await goals.verifying_plans(s) if verify_key(i) not in self.running
             ]
-            if not plan_ids and not verify_ids and await queue.rebuild(s) == 0:
+            triage_ids = [i for i in await triage.pending(s) if triage_key(i) not in self.running]
+            cto_jobs = plan_ids or verify_ids or triage_ids
+            if not cto_jobs and await queue.rebuild(s) == 0:
                 return []
             try:
                 provider = self.provider_factory()
@@ -185,7 +192,12 @@ class Worker:
             self.running[verify_key(plan_id)] = t
             started.append(t)
             slots -= 1
-        if slots > 0 and (plan_ids or verify_ids):
+        for task_id in triage_ids[: max(slots, 0)]:  # unblock stuck tasks before new work
+            t = asyncio.create_task(self._triage(provider, task_id))
+            self.running[triage_key(task_id)] = t
+            started.append(t)
+            slots -= 1
+        if slots > 0 and cto_jobs:
             await self._rebuild_queue()
         while slots > 0 and (task_id := await queue.pop()) is not None:
             if task_id in self.running:
@@ -215,6 +227,14 @@ class Worker:
             log.exception("verification of plan %s crashed", plan_id)
         finally:
             self.running.pop(verify_key(plan_id), None)
+
+    async def _triage(self, provider: Provider, task_id: int) -> None:
+        try:
+            await triager.execute(self.sm, provider, task_id, self.active_run_ids)
+        except Exception:
+            log.exception("triage of task %s crashed", task_id)
+        finally:
+            self.running.pop(triage_key(task_id), None)
 
     async def _execute(self, provider: Provider, task_id: int) -> None:
         try:

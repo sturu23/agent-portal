@@ -176,6 +176,9 @@ class Task(TimestampMixin, Base):
     checks_output: Mapped[str | None] = mapped_column(Text)
     checks_base_sha: Mapped[str | None] = mapped_column(String(64))  # main when checks passed
     blocked_stage: Mapped[str | None] = mapped_column(String(16))  # dev | checks | review
+    # CTO triage (autonomy 2b): a task blocked by a real failure waits for one triage run.
+    needs_triage: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    triage_count: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     merge_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     merged_sha: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64), default="user")

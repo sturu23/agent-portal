@@ -288,7 +288,9 @@ async def apply_verdict(
         msg = "invalid follow-up tasks: " + "; ".join(problems)
         await _needs_input(session, plan, project, msg, run_id=run_id)
         return
-    created = await planning.create_tasks(session, plan, data, agents)
+    created = await planning.create_tasks(
+        session, data, agents, project_id=plan.project_id, plan_id=plan.id
+    )
     plan.rounds += 1
     plan.status = P.APPROVED
     emit(

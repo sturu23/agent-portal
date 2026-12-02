@@ -54,6 +54,8 @@ def change_status(
         task.started_at = now
     if target in (S.DONE, S.FAILED, S.CANCELLED):
         task.completed_at = now
+    if target != S.BLOCKED:
+        task.needs_triage = False
     task.blocked_reason = reason if target in (S.BLOCKED, S.FAILED) else None
     task.blocked_stage = (stage or "dev") if target == S.BLOCKED else None
     emit(
@@ -65,6 +67,19 @@ def change_status(
         message=f"{_label(task)}: {current} → {target}" + (f" ({reason})" if reason else ""),
         data={"from": current.value, "to": target.value, "reason": reason, **(data or {})},
     )
+
+
+def block_for_triage(
+    session: AsyncSession, task: Task, *, actor: str, reason: str, stage: str = "dev"
+) -> None:
+    """Block a task after a real failure (agent stuck, repeated check/review/merge failure).
+
+    The CTO looks at it once (`needs_triage`); config, environment and approval waits use
+    plain `change_status(BLOCKED)` and are never triaged.
+    """
+    change_status(session, task, S.BLOCKED, actor=actor, reason=reason, stage=stage)
+    if task.triage_count == 0:
+        task.needs_triage = True
 
 
 async def get_task(session: AsyncSession, task_id: int, *, lock: bool = False) -> Task:
