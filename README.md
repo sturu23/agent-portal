@@ -123,7 +123,7 @@ default budgets. Nothing is hardcoded. The frontend reads the same file through
 | `WORKTREE_ROOT` | *(empty → `%LOCALAPPDATA%\AgentPortal\worktrees`)* | Where task worktrees go. Must **not** be inside a folder with a `CLAUDE.md`/`AGENTS.md` (such as this repo): Claude Code loads those from parent folders. The worker refuses such a location. |
 | `CLAUDE_BIN` | *(empty → PATH)* | Absolute path to the CLI if it isn't on PATH |
 | `CLAUDE_MAX_PARALLEL_RUNS` | `1` | Upper bound for `workers.max_parallel_runs` |
-| `DAILY_TOKEN_BUDGET` | `150000` | All tokens of all runs per local day (input incl. cache + output). The worker pauses until midnight when reached. Override in Settings → `budgets`. |
+| `DAILY_TOKEN_BUDGET` | `500000` | Safety cap: all tokens of all runs per local day (input incl. cache + output). The worker pauses until midnight when reached. Override in Settings → `budgets`. |
 | `DAILY_OPUS_TOKEN_BUDGET` | `300000` | Opus tokens per day; above it Opus tasks wait for approval (or drop to Sonnet: Settings → `router.opus_over_budget_action`) |
 | `ENV_ROOT` | *(empty → `%LOCALAPPDATA%\AgentPortal\envs`)* | Per-project dependency environments for the checks (Python venv, `node_modules`), outside every repo |
 | `ANTHROPIC_API_KEY` | *(empty)* | Optional API provider (Phase 5) |

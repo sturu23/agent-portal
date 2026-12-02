@@ -53,7 +53,7 @@ class Settings(BaseSettings):
 
     # Budgets
     # All tokens of all runs per local day (input incl. cache reads/writes + output).
-    daily_token_budget: int = 150_000
+    daily_token_budget: int = 500_000
     daily_opus_token_budget: int = 300_000
     opus_over_budget_action: str = "approval"  # approval | sonnet
 

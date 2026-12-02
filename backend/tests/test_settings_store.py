@@ -41,7 +41,7 @@ async def test_usage_limits_are_editable_and_validated(client):
     assert r.status_code == 422
 
 
-def test_default_daily_token_cap_is_low():
+def test_default_daily_token_cap():
     from app.config import Settings
 
-    assert Settings.model_fields["daily_token_budget"].default == 150_000
+    assert Settings.model_fields["daily_token_budget"].default == 500_000
