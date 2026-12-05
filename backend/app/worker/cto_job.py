@@ -26,7 +26,6 @@ from app.worker.runner import HEARTBEAT_S, LEASE_S, record_usage
 
 log = logging.getLogger("worker.cto")
 MAX_TIMEOUT_S = 240
-MAX_OUTPUT_TOKENS = 1500
 
 
 @dataclass
@@ -59,7 +58,7 @@ async def start(
 ) -> Job:
     """Create the run (and its `run.started`-style event). The caller commits.
     `model`: another model than the CTO's (e.g. the helper model for demo summaries).
-    `max_output_tokens`: replaces the CTO cap for this run (Georgian text needs more)."""
+    `max_output_tokens`: replaces the CTO agent's limit for this run (e.g. a helper run)."""
     model = model or cto.default_model
     now = datetime.now(UTC)
     timeout = min(cto.timeout_s, MAX_TIMEOUT_S)
@@ -104,7 +103,7 @@ async def start(
             max_turns=2,
             max_tool_calls=0,
             timeout_s=timeout,
-            max_output_tokens=max_output_tokens or min(cto.max_output_tokens, MAX_OUTPUT_TOKENS),
+            max_output_tokens=max_output_tokens or cto.max_output_tokens,
             result_schema=schema,
             system_prompt_mode=mode,
         ),

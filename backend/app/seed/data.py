@@ -33,7 +33,7 @@ class AgentSeed:
     can_delegate_to: list[str] = field(default_factory=list)
     max_turns: int = 20
     max_tool_calls: int = 60
-    max_output_tokens: int = 4000
+    max_output_tokens: int = 8000  # CLAUDE_CODE_MAX_OUTPUT_TOKENS per run
     timeout_s: int = 900
     max_cost_per_task_usd: Decimal | None = Decimal("2.00")
 
@@ -95,7 +95,7 @@ AGENTS: list[AgentSeed] = [
         can_delegate_to=["qa"],
         max_turns=8,
         max_tool_calls=20,
-        max_output_tokens=2000,
+        max_output_tokens=3000,
         timeout_s=300,
     ),
     AgentSeed(
@@ -134,7 +134,7 @@ AGENTS: list[AgentSeed] = [
         allowed_tools=READ_ONLY,
         max_turns=8,
         max_tool_calls=25,
-        max_output_tokens=2000,
+        max_output_tokens=3000,
         timeout_s=300,
     ),
     AgentSeed(
@@ -261,6 +261,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     },
     "router": {
         "helper_model": HAIKU,
+        "helper_max_output_tokens": 2000,  # Haiku helpers: scoring, demo summaries
         "rules": [
             {"name": "small/low-risk", "max_complexity": 2, "risk": ["low"], "model": HAIKU},
             {"name": "normal", "max_complexity": 4, "risk": ["low", "medium"], "model": SONNET},

@@ -476,6 +476,7 @@ async def test_feedback_becomes_follow_up_tasks_in_a_new_goal_round(
     req = p.feedback_requests[0]
     assert "My feedback:\nMake the button bigger" in req.prompt and req.tools == []
     assert req.model == "claude-sonnet-5-5" or req.model.startswith("claude-")
+    assert req.max_output_tokens == 8000  # the CTO agent's own limit (no 1500 cap)
     task = await session.get(Task, demo.feedback_result["task_ids"][0])
     assert task.title == "Bigger play button" and task.plan_id == demo.plan_id and task.scheduled
     plan = await get(session, Plan, demo.plan_id)

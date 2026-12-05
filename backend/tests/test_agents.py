@@ -31,6 +31,10 @@ async def test_seeded_team(client):
     assert all(a["is_seed"] for a in agents)
     researcher = await _agent(client, "researcher")
     assert researcher["default_model"] == "claude-haiku-5-5"
+    # CLAUDE_CODE_MAX_OUTPUT_TOKENS per run
+    limits = {a["key"]: a["max_output_tokens"] for a in agents}
+    assert limits["cto"] == limits["backend_dev"] == limits["frontend_dev"] == 8000
+    assert limits["qa"] == 8000 and limits["reviewer"] == 3000
 
 
 async def test_create_custom_agent(client):

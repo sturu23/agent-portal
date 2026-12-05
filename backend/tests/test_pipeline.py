@@ -88,6 +88,7 @@ async def test_happy_path_reaches_merge_approval(client, session, project_id, de
     req = p.review_requests[0]
     assert "+hi" in req.prompt and "- hello.txt exists" in req.prompt
     assert "Review round 1 of 2" in req.prompt and req.tools == ["Read", "Glob", "Grep"]
+    assert req.max_output_tokens == 3000  # reviewer limit
     review = await session.scalar(select(Run).where(Run.kind == RunKind.REVIEW))
     assert review.result["status"] == "approved" and review.files_changed == ["hello.txt"]
 

@@ -296,6 +296,39 @@ async def test_run_passes_extra_env_to_the_cli(fake_cli, monkeypatch, tmp_path):
     assert sent["FAKE_FIXTURE"]  # other inherited variables are kept
 
 
+async def test_output_token_limit_is_retried_once_with_double_the_room(
+    fake_cli, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("FAKE_FIXTURE", str(CLI / "dev_success.jsonl"))
+    monkeypatch.setenv("FAKE_TOKENS_LOG", str(tmp_path / "tokens.txt"))
+    monkeypatch.setenv("FAKE_MIN_OUTPUT_TOKENS", "8000")
+    steps: list[Step] = []
+
+    async def on_step(s: Step) -> None:
+        steps.append(s)
+
+    r = await fake_cli.run(req(tmp_path, max_output_tokens=4000), on_step, _never)
+    assert r.outcome == Outcome.SUCCEEDED
+    assert (tmp_path / "tokens.txt").read_text().split() == ["4000", "8000"]
+    assert any("retrying with 8000" in (s.output_excerpt or "") for s in steps)
+    assert r.usage.output >= 4000  # the failed attempt's tokens count too
+
+
+async def test_output_token_limit_fails_after_one_retry_and_caps_at_16000(
+    fake_cli, monkeypatch, tmp_path
+):
+    monkeypatch.setenv("FAKE_TOKENS_LOG", str(tmp_path / "tokens.txt"))
+    monkeypatch.setenv("FAKE_MIN_OUTPUT_TOKENS", "64000")
+    r = await fake_cli.run(req(tmp_path, max_output_tokens=10000), _async_noop, _never)
+    assert r.outcome == Outcome.PROVIDER_ERROR and "16000 output token maximum" in r.error
+    assert (tmp_path / "tokens.txt").read_text().split() == ["10000", "16000"]
+
+    (tmp_path / "tokens.txt").unlink()
+    r = await fake_cli.run(req(tmp_path, max_output_tokens=16000), _async_noop, _never)
+    assert r.outcome == Outcome.PROVIDER_ERROR  # already at the maximum: no retry
+    assert (tmp_path / "tokens.txt").read_text().split() == ["16000"]
+
+
 def test_cli_env_strips_inherited_claude_and_anthropic_vars(tmp_path):
     base = {
         "PATH": "p",

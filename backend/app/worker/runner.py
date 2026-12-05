@@ -329,7 +329,9 @@ async def classify_if_needed(
             or (task.complexity is not None and task.risk is not None)
         ):
             return
-        model = (await get_setting(session, "router")).get("helper_model") or router.HAIKU
+        router_cfg = await get_setting(session, "router")
+        model = router_cfg.get("helper_model") or router.HAIKU
+        helper_tokens = int(router_cfg.get("helper_max_output_tokens") or 2000)
         account = await usage.claude_account(session)
         now = datetime.now(UTC)
         run = Run(
@@ -358,7 +360,7 @@ async def classify_if_needed(
         max_turns=2,
         max_tool_calls=0,
         timeout_s=120,
-        max_output_tokens=300,
+        max_output_tokens=helper_tokens,
         result_schema=router.CLASSIFY_SCHEMA,
     )
     result = await _run_quiet(provider, req)

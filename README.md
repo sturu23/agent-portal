@@ -218,6 +218,12 @@ Sonnet or Opus (rules in Settings → `router`). Tasks created by hand without a
 short Haiku call to rate them. A run that fails twice on a model retries on the next one;
 after Opus the task is blocked. Every run records the chosen model and why.
 
+**Output limits.** Every CLI run gets `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the agent's *max
+output tokens* (Agents page; defaults: CTO and developers 8000, reviewer 3000) or, for Haiku
+helpers (scoring, demo summaries), `router.helper_max_output_tokens` (2000; demo summaries
+get at least 4000). A run that still hits the limit is retried once with double the limit
+(at most 16000) before it counts as failed.
+
 **Autopilot (default).** Settings → **Autopilot** is on out of the box: no plan, merge, cost
 or Opus approvals (Opus over its daily budget drops to Sonnet), and the CTO's goal decisions
 are final (a question it would have asked is noted on the goal). Only two things still ask

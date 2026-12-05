@@ -25,6 +25,7 @@ import json
 import os
 import re
 import time
+from dataclasses import replace
 from datetime import UTC, datetime
 from decimal import Decimal
 from pathlib import PureWindowsPath
@@ -50,11 +51,22 @@ OUTPUT_EXCERPT = 1000
 # Tools that are part of the protocol, not work (not counted as tool calls).
 PROTOCOL_TOOLS = frozenset({"StructuredOutput"})
 USAGE_LIMIT_RE = re.compile(r"usage limit|limit reached|out of (credits|usage)", re.I)
+# "Claude's response exceeded the 1500 output token maximum. To configure this behavior, set
+# the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable." -> one retry with double the limit.
+OUTPUT_LIMIT_RE = re.compile(r"exceeded the \d+ output token maximum|CLAUDE_CODE_MAX_OUTPUT_TOKENS")
+MAX_OUTPUT_RETRY_TOKENS = 16_000
 CANCEL_POLL_S = 1.0
 # Inherited variables with these prefixes are dropped (e.g. the CLAUDE_CODE_* / CLAUDECODE
 # of a Claude Code session that started the worker, or a stray ANTHROPIC_API_KEY that
 # would bill the API instead of the subscription). Only what the provider sets is kept.
 STRIPPED_ENV_PREFIXES = ("CLAUDE", "ANTHROPIC")
+
+
+def output_limit_hit(result: RunResult) -> bool:
+    """The run failed because the answer was longer than CLAUDE_CODE_MAX_OUTPUT_TOKENS."""
+    return result.outcome in (Outcome.PROVIDER_ERROR, Outcome.FAILED) and bool(
+        OUTPUT_LIMIT_RE.search(result.error or "")
+    )
 
 
 def cli_env(req: RunRequest, base: dict[str, str] | None = None) -> dict[str, str]:
@@ -339,6 +351,30 @@ class ClaudeCodeProvider:
 
     async def run(self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel) -> RunResult:
         result = await self._run(req, on_step, should_cancel)
+        if output_limit_hit(result) and req.max_output_tokens < MAX_OUTPUT_RETRY_TOKENS:
+            # The answer did not fit: once more with double the room, then it counts as failed.
+            limit = min(req.max_output_tokens * 2, MAX_OUTPUT_RETRY_TOKENS)
+            await on_step(
+                Step(
+                    type=StepType.SYSTEM,
+                    output_excerpt=f"answer exceeded {req.max_output_tokens} output tokens: "
+                    f"retrying with {limit}",
+                )
+            )
+            first = result
+            result = await self._run(replace(req, max_output_tokens=limit), on_step, should_cancel)
+            result.usage = Usage(
+                input=first.usage.input + result.usage.input,
+                output=first.usage.output + result.usage.output,
+                cache_read=first.usage.cache_read + result.usage.cache_read,
+                cache_write=first.usage.cache_write + result.usage.cache_write,
+            )
+            result.cost_usd += first.cost_usd
+            result.num_turns += first.num_turns
+            result.tool_calls += first.tool_calls
+            if first.duration_ms is not None and result.duration_ms is not None:
+                result.duration_ms += first.duration_ms
+            result.rate_limit = result.rate_limit or first.rate_limit
         if self.api_key:
             # Real API cost; the subscription's usage windows don't apply to these runs.
             result.cost_is_equivalent, result.rate_limit = False, None

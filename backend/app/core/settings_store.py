@@ -79,6 +79,10 @@ def validate_setting(key: str, value: Any) -> None:
         v = value.get("daily_usd_cap", 0)
         if not isinstance(v, int | float) or isinstance(v, bool) or v < 0:
             raise Invalid("api_fallback.daily_usd_cap must be a number ≥ 0")
+    if key == "router":
+        v = value.get("helper_max_output_tokens", 2000)
+        if not isinstance(v, int) or isinstance(v, bool) or not 256 <= v <= 64000:
+            raise Invalid("router.helper_max_output_tokens must be an integer from 256 to 64000")
     if key == "workers":
         n = value.get("max_parallel_runs", 1)
         if not isinstance(n, int) or n < 1:

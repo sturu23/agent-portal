@@ -94,7 +94,9 @@ async def build(
             await demos.mark_ready(session, demo, summary=None, error="the CTO agent is disabled")
             await commit(session)
             return
-        helper = (await get_setting(session, "router")).get("helper_model")
+        router_cfg = await get_setting(session, "router")
+        helper = router_cfg.get("helper_model")
+        helper_tokens = int(router_cfg.get("helper_max_output_tokens") or 2000)
         job = await cto_job.start(
             session,
             cto=cto,
@@ -109,7 +111,7 @@ async def build(
             event="demo.summary_started",
             data={"demo_id": demo.id},
             model=helper,
-            max_output_tokens=demos.SUMMARY_MAX_OUTPUT_TOKENS,
+            max_output_tokens=max(helper_tokens, demos.SUMMARY_MAX_OUTPUT_TOKENS),
         )
         await commit(session)
 

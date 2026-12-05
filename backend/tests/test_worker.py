@@ -73,6 +73,7 @@ async def test_success_commits_to_task_branch_then_checks(
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.CHECKS  # developer done; the pipeline continues
     assert len(provider.helper_requests) == 1 and provider.helper_requests[0].tools == []
+    assert provider.helper_requests[0].max_output_tokens == 2000  # Haiku helper limit
     assert task.branch == f"task/{tid}-add-hello"
     assert Path(task.worktree_path).parent.parent == worktree_root.resolve()
     assert task.model_chosen == "claude-sonnet-5-5"
