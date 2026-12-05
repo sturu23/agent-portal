@@ -46,7 +46,11 @@ export function useLiveStatus(): LiveStatus {
 /** One EventSource for the whole app. The browser reconnects with Last-Event-ID itself. */
 export function connectLiveEvents(qc: QueryClient): () => void {
   const source = new EventSource(api.events.streamUrl());
-  source.onopen = () => setStatus("live");
+  source.onopen = () => {
+    // After a reconnect (e.g. the API restarted) events may have been missed: refetch all.
+    if (status === "reconnecting") qc.invalidateQueries();
+    setStatus("live");
+  };
   source.onerror = () => setStatus("reconnecting");
   source.addEventListener("event", (msg) => {
     const e = JSON.parse((msg as MessageEvent<string>).data) as PortalEvent;

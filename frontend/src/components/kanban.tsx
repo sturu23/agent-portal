@@ -56,6 +56,7 @@ export function Kanban({ projectId }: { projectId: number }) {
   const tasks = useQuery({
     queryKey: ["tasks", { project_id: projectId }],
     queryFn: () => api.tasks.list({ project_id: projectId }),
+    refetchInterval: 30_000, // safety net next to the live events
   });
   const agents = useQuery({ queryKey: ["agents"], queryFn: api.agents.list });
   if (tasks.isPending) return <LoadingRows rows={4} />;
