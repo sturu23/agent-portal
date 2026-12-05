@@ -181,8 +181,12 @@ async def apply_decision(
             await task_core.schedule_task(session, task, actor="cto")
 
     elif decision == "split":
-        data = planning.follow_up_data(result.get("subtasks"), MAX_SPLIT)
-        problems = planning.validate(data, set(agents))
+        web = planning.web_agent_keys(await planning.assignable_agents(session))
+        data = planning.follow_up_data(result.get("subtasks"), MAX_SPLIT, web)
+        await planning.ask_for_web(
+            session, data["needs_web"], project_id=project.id, task_id=task.id
+        )
+        problems = planning.validate(data, set(agents), set(web))
         if problems or len(data["tasks"]) < MIN_SPLIT:
             decision = "escalate"
             result = {

@@ -201,10 +201,14 @@ async def finalize(session: AsyncSession, plan_id: int, run_id: int, result: Run
                 + "; ".join(dropped)[:300],
                 data={"plan_id": plan.id, "titles": dropped},
             )
+        team = await planning.assignable_agents(session)
+        web = planning.web_agent_keys(team)
+        needs_web = planning.route_web_tasks(data, web)
+        if needs_web:
+            data["needs_web"] = needs_web
+            await planning.ask_for_web(session, needs_web, project_id=project.id, plan_id=plan.id)
         plan.plan = result.result = data
-        problems = planning.validate(
-            result.result or {}, {a.key for a in await planning.assignable_agents(session)}
-        )
+        problems = planning.validate(data, {a.key for a in team}, set(web))
         if problems:
             plan.status, plan.error = PlanStatus.FAILED, "invalid plan: " + "; ".join(problems)
         else:

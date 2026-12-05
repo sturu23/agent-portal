@@ -267,3 +267,51 @@ async def test_interrupted_planning_is_requeued(client, session, project_id):
     await recover_runs(session, all_running=True)
     session.expire_all()
     assert (await session.get(Plan, plan_id)).status == PlanStatus.QUEUED
+
+
+def _web_task(agent: str = "backend_dev") -> dict:
+    return {**_check_task("t3", "Research the TTS model license", ["t1"]), "agent": agent}
+
+
+def test_web_tasks_go_to_the_researcher_or_are_dropped():
+    assert planning.needs_web({"title": "Research F5-TTS license (go/no-go)"})
+    assert planning.needs_web({"title": "Docs", "description": "Search the web for the API"})
+    assert not planning.needs_web({"title": "Work offline", "description": "no internet needed"})
+
+    plan = _plan()
+    plan["tasks"].append(_web_task())
+    assert planning.route_web_tasks(plan, ["researcher"]) == []
+    assert plan["tasks"][2]["agent"] == "researcher"
+    assert planning.validate(plan, {*AGENTS, "researcher"}, {"researcher"}) == []
+
+    plan = _plan()
+    plan["tasks"].append(_web_task())
+    plan["tasks"][1]["depends_on"] = ["t3"]
+    assert "needs the web" in " ".join(planning.validate(plan, AGENTS, set()))
+    assert planning.route_web_tasks(plan, []) == ["Research the TTS model license"]
+    assert [t["key"] for t in plan["tasks"]] == ["t1", "t2"]
+    assert plan["tasks"][1]["depends_on"] == ["t1"]  # rewired past the dropped task
+    assert "researcher" in planning.team_text([]) and "~10 agent rounds" in planning.team_text([])
+
+
+async def test_planner_asks_me_when_web_research_has_no_researcher(client, session, project_id):
+    from app.db.models import Agent, Approval
+
+    await set_setting(session, "approvals", {"approve_plan": False})
+    researcher = await session.scalar(select(Agent).where(Agent.key == "researcher"))
+    researcher.enabled = False
+    await session.commit()
+    plan = _plan()
+    plan["tasks"].append(_web_task())
+    await client.post(f"/api/projects/{project_id}/plans", json={"goal": "Sell items"})
+    provider = PlanProvider(plans=[plan])
+    await _tick(provider)
+    assert "go only to the researcher" in provider.requests[0].prompt
+    session.expire_all()
+    stored = await session.scalar(select(Plan))
+    assert stored.status == PlanStatus.APPROVED
+    assert stored.plan["needs_web"] == ["Research the TTS model license"]
+    titles = (await session.scalars(select(Task.title).order_by(Task.id))).all()
+    assert titles == ["Add items API", "Items page"]
+    ap = await session.scalar(select(Approval).where(Approval.plan_id == stored.id))
+    assert "researcher is disabled" in ap.payload["message"]

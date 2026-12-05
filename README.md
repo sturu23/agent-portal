@@ -153,6 +153,9 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
 1. **Project → Goals & plans**: write a goal and press **Plan it**. The CTO reads the repo in a
    throwaway read-only checkout and returns tasks with acceptance criteria, agent,
    dependencies, complexity (1–5), risk and a reason. The first plan of a project uses Opus.
+   Tasks stay small (one clear result, under ~10 agent rounds). Web research (titles like
+   "Research …", or "search the web" in the description) goes only to the researcher, by
+   code; with the researcher disabled such tasks are dropped and the CTO asks you instead.
 2. Approve the plan, or reject it with a note to get a new revision. Approval creates the
    milestones and tasks and schedules them all.
 3. Each task runs in its own worktree on `task/<id>-<slug>`. A task starts only after the tasks

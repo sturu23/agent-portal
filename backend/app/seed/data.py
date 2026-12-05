@@ -12,7 +12,7 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 6  # v6: reviewers judge from the diff, approve minor issues with notes
+SEED_PROMPT_VERSION = 7  # v7: CTO: small tasks, web research only for the researcher
 
 # Claude Code tool names. Developer agents additionally get Bash limited to the
 # `dev_commands` setting (see app.core.dev_tools).

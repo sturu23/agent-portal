@@ -437,13 +437,18 @@ async def apply_feedback(
 ) -> None:
     max_tasks = int((await get_setting(session, "goals")).get("max_follow_up_tasks", 6))
     summary = clip(str(result.get("summary") or ""), 500)
-    data = planning.follow_up_data(result.get("tasks"), max_tasks)
+    team = await planning.assignable_agents(session)
+    web = planning.web_agent_keys(team)
+    data = planning.follow_up_data(result.get("tasks"), max_tasks, web)
+    await planning.ask_for_web(
+        session, data["needs_web"], project_id=demo.project_id, plan_id=demo.plan_id
+    )
     if not data["tasks"]:
         demo.feedback_state = "done"
         demo.feedback_result = {"summary": summary or "No changes needed", "task_ids": []}
         return
-    agents = {a.key: a.id for a in await planning.assignable_agents(session)}
-    problems = planning.validate(data, set(agents))
+    agents = {a.key: a.id for a in team}
+    problems = planning.validate(data, set(agents), set(web))
     if problems:
         demo.feedback_state = "failed"
         demo.feedback_result = {"error": "invalid tasks: " + "; ".join(problems)[:500]}

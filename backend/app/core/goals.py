@@ -392,9 +392,12 @@ async def apply_verdict(
             limit=True,
         )
         return
-    data = planning.follow_up_data(result.get("tasks"), max_tasks)
-    agents = {a.key: a.id for a in await planning.assignable_agents(session)}
-    problems = planning.validate(data, set(agents))
+    team = await planning.assignable_agents(session)
+    web = planning.web_agent_keys(team)
+    data = planning.follow_up_data(result.get("tasks"), max_tasks, web)
+    await planning.ask_for_web(session, data["needs_web"], project_id=project.id, plan_id=plan.id)
+    agents = {a.key: a.id for a in team}
+    problems = planning.validate(data, set(agents), set(web))
     if problems:
         msg = "invalid follow-up tasks: " + "; ".join(problems)
         await _needs_input(session, plan, project, msg, run_id=run_id)

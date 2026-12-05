@@ -7,6 +7,7 @@ an approved plan. Callers commit.
 
 import os
 import re
+from collections.abc import Callable
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -38,15 +39,61 @@ CHECK_ONLY_RULE = (
 )
 
 
+# Web research needs WebSearch/WebFetch: only agents that have them (the researcher) get it.
+WEB_TOOLS = frozenset({"WebSearch", "WebFetch"})
+WEB_TITLE_RE = re.compile(
+    r"\b(?:research|look(?:ing)? up|web search|search the web|find out online)\b", re.I
+)
+WEB_TEXT_RE = re.compile(
+    r"\b(?:search the web|web search|browse the web|look (?:it |this |them )?up online"
+    r"|check (?:the )?(?:website|web page|model page|hugging ?face page))\b",
+    re.I,
+)
+TEAM_RULES = (
+    "Tasks that need the web (research, look-ups online) go only to the researcher; if it "
+    "is not listed, do not plan them: ask me instead. Prefer small tasks: one clear result "
+    "each, doable in under ~10 agent rounds; split anything bigger."
+)
+
+
 def is_check_only(task: dict[str, Any]) -> bool:
     return bool(CHECK_ONLY_RE.search(str(task.get("title") or "")))
+
+
+def needs_web(task: dict[str, Any]) -> bool:
+    return bool(
+        WEB_TITLE_RE.search(str(task.get("title") or ""))
+        or WEB_TEXT_RE.search(str(task.get("description") or ""))
+    )
+
+
+def web_agent_keys(agents: list[Agent]) -> list[str]:
+    """Agents with web tools, the researcher first."""
+    keys = [a.key for a in agents if WEB_TOOLS & set(a.allowed_tools or [])]
+    return sorted(keys, key=lambda k: k != "researcher")
+
+
+def route_web_tasks(plan: dict[str, Any], web_keys: list[str]) -> list[str]:
+    """Web tasks go to a web agent (in place). Without one they are dropped (dependents
+    rewired) and their titles returned: the CTO asks me instead of giving them to a
+    developer, who has no web access."""
+    if web_keys:
+        for t in plan.get("tasks") or []:
+            if isinstance(t, dict) and needs_web(t) and t.get("agent") not in web_keys:
+                t["agent"] = web_keys[0]
+        return []
+    return _drop(plan, needs_web)
 
 
 def drop_check_only(plan: dict[str, Any]) -> list[str]:
     """Remove check-only tasks from `plan` (in place); their dependents inherit their
     dependencies. Returns the dropped titles."""
+    return _drop(plan, is_check_only)
+
+
+def _drop(plan: dict[str, Any], pred: Callable[[dict[str, Any]], bool]) -> list[str]:
     tasks = [t for t in plan.get("tasks") or [] if isinstance(t, dict)]
-    dropped = {t.get("key"): t for t in tasks if is_check_only(t)}
+    dropped = {t.get("key"): t for t in tasks if pred(t)}
     if not dropped:
         return []
 
@@ -167,17 +214,43 @@ async def create_plan(
 def team_text(team: list[Agent]) -> str:
     """The agents a CTO prompt may assign, one per line."""
     lines = "\n".join(f"- {a.key}: {a.role[:80]}" for a in team)
-    return f"Agents you can assign (key: role):\n{lines}"
+    return f"Agents you can assign (key: role):\n{lines}\n{TEAM_RULES}"
 
 
-def follow_up_data(tasks: Any, limit: int) -> dict[str, Any]:
+def follow_up_data(tasks: Any, limit: int, web_keys: list[str] | None = None) -> dict[str, Any]:
     """Follow-up tasks (goal round, demo feedback, triage split) as plan data. They join no
-    milestone: a milestone key the CTO made up would only fail validation."""
+    milestone: a milestone key the CTO made up would only fail validation. Web tasks go to
+    a web agent; without one they land in `needs_web` (ask me)."""
     items = [t for t in (tasks or []) if isinstance(t, dict)]
     data: dict[str, Any] = {"milestones": [], "tasks": [{**t, "milestone": None} for t in items]}
     data["dropped"] = drop_check_only(data)
+    data["needs_web"] = route_web_tasks(data, web_keys or [])
     data["tasks"] = data["tasks"][:limit]
     return data
+
+
+async def ask_for_web(
+    session: AsyncSession,
+    titles: list[str],
+    *,
+    project_id: int,
+    plan_id: int | None = None,
+    task_id: int | None = None,
+) -> None:
+    """Web research was planned but no agent may use the web: ask me (no developer gets it)."""
+    if not titles:
+        return
+    names = "; ".join(titles)[:300]
+    await approvals.request(
+        session,
+        ApprovalKind.BLOCKED,
+        project_id=project_id,
+        plan_id=plan_id,
+        task_id=task_id,
+        message=f"The CTO wants web research ({names}) but the researcher is disabled. "
+        "Enable it and ask again, or do the research yourself.",
+        payload={"needs_web": titles},
+    )
 
 
 async def assignable_agents(session: AsyncSession) -> list[Agent]:
@@ -233,7 +306,9 @@ def build_prompt(
     parts = [
         f"Goal:\n{goal}",
         f"Project: {project.name}" + (f" — {project.description}" if project.description else ""),
-        "Agents you can assign (key: role):\n" + "\n".join(f"- {a.key}: {a.role}" for a in agents),
+        "Agents you can assign (key: role):\n"
+        + "\n".join(f"- {a.key}: {a.role}" for a in agents)
+        + f"\n{TEAM_RULES}",
     ]
     if open_tasks:
         parts.append(
@@ -262,8 +337,11 @@ def build_prompt(
 # --- Validation and applying ---------------------------------------------------------------
 
 
-def validate(plan: dict[str, Any], agent_keys: set[str]) -> list[str]:
-    """Problems with a plan (empty list = valid)."""
+def validate(
+    plan: dict[str, Any], agent_keys: set[str], web_keys: set[str] | None = None
+) -> list[str]:
+    """Problems with a plan (empty list = valid). `web_keys`: agents with web tools; a web
+    task given to anyone else is a problem."""
     problems: list[str] = []
     tasks = plan.get("tasks") or []
     if not tasks:
@@ -284,6 +362,8 @@ def validate(plan: dict[str, Any], agent_keys: set[str]) -> list[str]:
             problems.append(f"{label}: agent {t.get('agent')!r} is not available")
         if is_check_only(t):
             problems.append(f"{label} only runs tests, lint or the app (the checks do that)")
+        if web_keys is not None and needs_web(t) and t.get("agent") not in web_keys:
+            problems.append(f"{label} needs the web: only the researcher may do it")
         if t.get("milestone") and t["milestone"] not in milestones:
             problems.append(f"{label}: unknown milestone {t['milestone']!r}")
         for d in t.get("depends_on") or []:
