@@ -542,27 +542,24 @@ async def finish_without_changes(session: AsyncSession, task: Task, actor: str) 
 
 
 async def _agent_failed(
-    session: AsyncSession, task: Task, model: str, actor: str, error: str | None
+    session: AsyncSession, task: Task, outcome: Outcome, actor: str, error: str | None
 ) -> None:
-    """Retry, escalating the model after N failures (router); block when no model is left.
+    """An agent problem (failed, timeout, out of rounds): never a reason for a bigger model.
 
-    A manual model override is respected: no automatic retry, the task fails.
+    Only code-quality failures (checks, review: `pipeline.send_back`) escalate to Opus.
+    Out of rounds or tool calls: the task is too big, CTO triage (split). Otherwise one
+    more try on the same model; `max_runs_per_task` ends the retries. A manual model
+    override is respected: no automatic retry, the task fails.
     """
     if task.model_override:
         task_core.change_status(session, task, S.FAILED, actor=actor, reason=error)
         return
-    task.fail_count_by_model = router.after_failure(task.fail_count_by_model or {}, model)
-    agent = await session.get(Agent, task.assigned_agent_id) if task.assigned_agent_id else None
-    nxt = await _route(session, task, agent) if agent else None
-    if nxt is None or nxt.blocked:
-        why = nxt.blocked if nxt else "agent missing"
+    if outcome == Outcome.LIMIT:
         task_core.block_for_triage(
-            session, task, actor="system", reason=f"{why}; last error: {error}"
+            session, task, actor="system", reason=f"ran out of room (split it?): {error}"
         )
         return
-    task_core.change_status(
-        session, task, S.READY, actor="system", reason=f"retry on {nxt.model} ({error})"
-    )
+    task_core.change_status(session, task, S.READY, actor="system", reason=f"retry ({error})")
 
 
 # Summaries that say the run lacked something a retry won't give it (web, a package).
@@ -692,7 +689,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
                     reason=f"provider failed {attempts + 1} times: {error}",
                 )
         else:  # FAILED, LIMIT, TIMEOUT: an agent problem
-            await _agent_failed(session, task, run.model, actor, error)
+            await _agent_failed(session, task, outcome, actor, error)
 
     emit(
         session,

@@ -271,3 +271,17 @@ async def test_simple_task_gets_haiku_and_minor_notes_approve(client, session, p
     assert review.model == router.HAIKU and "Haiku reviewer" in review.model_reason
     ev = await session.scalar(select(Event).where(Event.type == "review.finished"))
     assert ev.data["notes"] == ["hello.txt:1 say hello properly"] and "(1 notes)" in ev.message
+
+
+async def test_code_quality_failures_escalate_to_opus(client, session, project_id, dev_id):
+    await _set_config(session, project_id, checks=[FAIL_CHECK])
+    tid = await _task(client, project_id, dev_id)
+    p = FakeProvider(verdicts=["rejected"])
+    await _tick(p, 2)  # developer (Sonnet), checks fail
+    await _set_config(session, project_id, checks=[])
+    await _tick(p, 3)  # developer (Sonnet), checks pass, review rejects
+    task = await _task_row(session, tid)
+    assert task.status == S.READY and task.fail_count_by_model == {"claude-sonnet-5-5": 2}
+    await _tick(p)  # third run: two code-quality failures on Sonnet
+    assert [r.model for r in p.requests] == ["claude-sonnet-5-5"] * 2 + ["claude-opus-5-5"]
+    assert "code-quality failures" in (await _task_row(session, tid)).model_reason

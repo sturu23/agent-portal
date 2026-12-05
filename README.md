@@ -140,7 +140,7 @@ database and edited on the **Settings** page:
 | `workers` | not paused, 1 parallel run | The kill switch writes here; `paused_until` is set for automatic pauses |
 | `approvals` | plan on, merge on, cost threshold 150k tokens | Global gates. Per project: **Project → Settings → Pipeline** |
 | `pipeline` | 2 review rounds, 3 check attempts, 900 s per check; token budget per task 100k (complexity 1–2), 200k (3), 350k (4), 500k (5) | Loop limits before a task is blocked for you. `task_token_budget` counts all of a task's runs, cache reads included; a run that would go over is stopped |
-| `router` | Haiku ≤ 2 & low risk, Sonnet ≤ 4, Opus 5 / high risk; escalate after 2 failures | Model choice per task (see below) |
+| `router` | Haiku ≤ 2 & low risk, Sonnet ≤ 4, Opus 5 / high risk; escalate after 2 code-quality failures (checks, review) | Model choice per task (see below) |
 
 ## Team workflow (Phase 3)
 
@@ -268,7 +268,9 @@ runs estimated above the cost threshold, and Opus beyond its daily budget all wa
 | Developer finished without changes | `done` (nothing to merge) |
 | Checks failed | `ready` with the errors as feedback; same error twice or 3 attempts → `blocked` |
 | Review rejected | `ready` with the notes; 2 rounds → `blocked` |
-| Agent failed / max turns (developers and QA 12, reviewers 5, CTO 3) / timeout | retried, model escalated after 2 failures; none left → `blocked` |
+| Agent failed / timeout | retried on the **same** model (never escalated), within the 3 runs per task |
+| Max turns (developers and QA 12, reviewers 5, CTO 3) or tool calls | `blocked` → CTO triage (usually a split) |
+| Checks failed or review rejected (code quality) | counts toward the next model: 2 such failures on Sonnet → the next run uses Opus |
 | Agent needs a decision, environment error, dirty `main` | `blocked` (**Run** resumes at that stage) |
 | CLI/provider error | retried with backoff (10s, 60s, 300s), then `blocked` |
 | 3 developer runs used (`pipeline.max_runs_per_task`; reviews, provider errors and cancels don't count) | `blocked` → one CTO triage (the changed task gets 3 runs again); the next time → `blocked` for you |

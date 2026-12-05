@@ -102,11 +102,20 @@ async def worktree(project: Project, task: Task) -> git_ops.Worktree:
     )
 
 
+CODE_QUALITY = frozenset({"checks", "review"})
+
+
 async def send_back(
     session: AsyncSession, task: Task, feedback: str, *, kind: str, reason: str, actor: str
 ) -> None:
     task.feedback, task.feedback_kind = feedback, kind
     task.merge_approved_at = None
+    if kind in CODE_QUALITY and task.model_chosen:
+        # Failing checks / a rejected review count toward a bigger model (router); agent
+        # problems (missing tools, packages, web, timeouts) never do.
+        task.fail_count_by_model = router.after_failure(
+            task.fail_count_by_model or {}, task.model_chosen
+        )
     task_core.change_status(session, task, S.READY, actor=actor, reason=reason)
 
 

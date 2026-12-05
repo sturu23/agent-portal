@@ -103,7 +103,7 @@ def choose(
         up = next_model(model, chain, allowed)
         if up is None:
             return Choice(model, reason, blocked=f"failed {limit}× on {model}, no model left")
-        reason = f"escalated: failed {fail_counts[model]}× on {model}"
+        reason = f"escalated: {fail_counts[model]} code-quality failures on {model}"
         model = up
 
     if model == OPUS and opus_used >= opus_budget and not opus_approved:

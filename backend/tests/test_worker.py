@@ -180,7 +180,7 @@ async def test_rerun_reuses_worktree(client, session, project_id, dev_id):
     await _tick(FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'"))
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.READY  # agent failure: automatic retry
-    assert task.fail_count_by_model == {"claude-sonnet-5-5": 1}
+    assert not task.fail_count_by_model  # an agent failure never escalates
     await _tick(FakeProvider(write_file="other.txt"))
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.CHECKS
@@ -230,25 +230,29 @@ async def test_agent_blocked_and_limit_outcomes(client, session, project_id, dev
     assert (await _get(session, Task, b)).status == TaskStatus.FAILED  # override: no retry
 
 
-async def test_failures_escalate_model_then_block(client, session, project_id, dev_id):
-    pipe = await get_setting(session, "pipeline")
-    await set_setting(session, "pipeline", {**pipe, "max_runs_per_task": 5})
-    await commit(session)
+async def test_agent_failures_retry_on_the_same_model_never_escalate(
+    client, session, project_id, dev_id
+):
     tid = await _task(client, project_id, dev_id)
     models = []
-    for _ in range(4):
+    for _ in range(3):
         p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'")
         await _tick(p)
         models.append(p.requests[0].model)
-    assert models == ["claude-sonnet-5-5"] * 2 + ["claude-opus-5-5"] * 2
+    assert models == ["claude-sonnet-5-5"] * 3
     task = await _get(session, Task, tid)
-    assert task.status == TaskStatus.BLOCKED and "no model left" in task.blocked_reason
-    assert "escalated" in task.model_reason
+    assert task.status == TaskStatus.READY and not task.fail_count_by_model
+    await _tick(FakeProvider())  # the run cap: triage, not Opus
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
 
-    # "Run" again: a fresh attempt with the counters reset
-    assert (await client.post(f"/api/tasks/{tid}/run")).status_code == 200
+
+async def test_out_of_rounds_goes_to_triage(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    await _tick(FakeProvider(outcome=Outcome.LIMIT, error="max turns reached", result=None))
     task = await _get(session, Task, tid)
-    assert task.status == TaskStatus.READY and task.fail_count_by_model == {}
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert task.blocked_reason.startswith("ran out of room") and not task.fail_count_by_model
 
 
 async def test_refused_command_goes_to_triage_without_retry(client, session, project_id, dev_id):
