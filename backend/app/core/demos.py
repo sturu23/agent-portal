@@ -21,7 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import get_settings
 from app.core import planning, smoke
-from app.core.errors import Invalid
+from app.core.errors import Conflict, Invalid
 from app.core.events import emit
 from app.core.settings_store import get_setting
 from app.db.enums import (
@@ -45,10 +45,13 @@ FEEDBACK_MAX_CHARS = 4000
 # Preview states. The API asks (requested / stop_requested); the worker does the rest.
 PREVIEW_LIVE = ("requested", "starting", "running")
 
+# Georgian script costs many tokens per word: room for the answer, while the word limit stays.
+SUMMARY_MAX_OUTPUT_TOKENS = 4000
 SUMMARY_SYSTEM = (
     "You write short demo notes for the product owner, in Georgian. From the task results, "
     "say what was built and how to use it (pages, buttons, endpoints). Plain sentences, "
-    "no code, no markdown headings. Return JSON only."
+    "no code, no markdown headings, no lists. Respect the word limit strictly: a longer "
+    "summary is cut off. Return JSON only."
 )
 SUMMARY_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -293,7 +296,10 @@ async def summary_prompt(session: AsyncSession, demo: Demo) -> str:
     if endpoints:
         parts.append("API endpoints: " + ", ".join(endpoints[:25]))
     words = int((await settings(session)).get("summary_max_words", 150))
-    parts.append(f"Write `summary` in Georgian, at most {words} words.")
+    parts.append(
+        f"Write `summary` in Georgian, at most {words} words (strict maximum; aim for fewer). "
+        "Do not repeat the task list."
+    )
     return "\n\n".join(parts)
 
 
@@ -301,6 +307,7 @@ async def mark_ready(
     session: AsyncSession, demo: Demo, *, summary: str | None, error: str | None
 ) -> None:
     words = int((await settings(session)).get("summary_max_words", 150))
+    first = demo.ready_at is None  # a regenerated demo does not pause the project again
     demo.summary = trim_words(summary, words) if summary else None
     demo.summary_error = error[:500] if error else None
     demo.status, demo.ready_at = DemoStatus.READY, datetime.now(UTC)
@@ -315,7 +322,8 @@ async def mark_ready(
     )
     project = await session.get(Project, demo.project_id)
     if (
-        project is not None
+        first
+        and project is not None
         and project.status == ProjectStatus.ACTIVE
         and pause_after_demo(project.config or {})
     ):
@@ -474,6 +482,24 @@ def round_limit_message(rounds: int) -> str:
     return (
         f"This goal already used all its follow-up rounds ({rounds}). Raise "
         "goals.max_goal_rounds in Settings and send the feedback again, or give a new goal."
+    )
+
+
+def regenerate(session: AsyncSession, demo: Demo, *, screenshots: bool) -> None:
+    """Write the summary again (Haiku); with `screenshots`, first start the app from main
+    again for new screenshots and examples. The worker picks it up by status."""
+    if demo.status != DemoStatus.READY:
+        raise Conflict("this demo is still being prepared")
+    demo.status = DemoStatus.SMOKE if screenshots else DemoStatus.BUILDING
+    demo.summary_error, demo.seen_at = None, None
+    what = "summary and screenshots" if screenshots else "summary"
+    emit(
+        session,
+        "demo.regenerate_requested",
+        actor="user",
+        project_id=demo.project_id,
+        message=f"Regenerating the {what} of demo '{clip(demo.title, 80)}'",
+        data={"demo_id": demo.id, "screenshots": screenshots},
     )
 
 

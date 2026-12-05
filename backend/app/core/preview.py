@@ -21,18 +21,37 @@ class Preview:
     repo: str
     checkout: Path
     url: str
+    docs_url: str | None = None
     apps: list[smoke.LiveApp] = field(default_factory=list)
 
     def ports(self) -> dict[str, int]:
         return {a.app.name: a.port for a in self.apps}
 
 
-def entry_url(apps: list[smoke.LiveApp]) -> str:
-    """The page to open: the first frontend, else the backend's API docs."""
+MAX_HTML_CHECKS = 25
+
+
+def docs_url(apps: list[smoke.LiveApp]) -> str | None:
+    """FastAPI's interactive API docs, shown as a secondary link."""
+    for a in apps:
+        if a.app.kind == smoke.BACKEND and a.app.ready_path == "/openapi.json":
+            return a.base_url + "/docs"
+    return None
+
+
+async def entry_url(apps: list[smoke.LiveApp]) -> str:
+    """The page to open: the first frontend's `/`, else the first backend page that serves
+    HTML (`/` first, then the GET routes without parameters), else `/` (never the API docs)."""
     for a in apps:
         if a.app.kind == smoke.FRONTEND:
             return a.base_url + "/"
-    return apps[0].base_url + ("/docs" if apps[0].app.ready_path == "/openapi.json" else "/")
+    for a in apps:
+        async with httpx.AsyncClient(base_url=a.base_url, timeout=10) as client:
+            routes = await smoke.discover(client, MAX_HTML_CHECKS)
+            pages = await smoke.html_pages(client, routes, 1)
+        if pages:
+            return a.base_url + pages[0]
+    return apps[0].base_url + "/"
 
 
 async def stop(p: Preview) -> None:
@@ -69,7 +88,7 @@ async def start(
                 error = await live.start(client, startup_timeout_s)
             if error is not None:
                 raise PreviewError(f"{app.name}: {error}\n{live.tail()[-800:]}")
-        p.url = entry_url(p.apps)
+        p.url, p.docs_url = await entry_url(p.apps), docs_url(p.apps)
         return p
     except BaseException as e:
         await stop(p)

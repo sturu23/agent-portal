@@ -1,6 +1,7 @@
 """Demo checkpoints: creation, capture, summary, feedback, pause, live preview (fakes only)."""
 
 import asyncio
+import os
 import sys
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
@@ -237,6 +238,7 @@ async def test_completed_goal_gets_a_georgian_demo_with_results(
     assert req.model == "claude-haiku-5-5" and req.tools == []
     assert "Built page 1" in req.prompt and "Play button on /" in req.prompt
     assert "Georgian" in req.prompt and "150 words" in req.prompt
+    assert req.max_output_tokens == demos.SUMMARY_MAX_OUTPUT_TOKENS == 4000  # not the CTO's 1500
     tasks = demo.results["tasks"]
     assert [t["title"] for t in tasks] == ["Reader page 1", "Reader page 2"]
     assert {c["name"]: c["kind"] for c in tasks[0]["checks"]} == {"ruff": "check", "pytest": "test"}
@@ -310,7 +312,81 @@ async def test_backend_capture_lists_endpoints_with_example_responses(tmp_path):
     assert capture.endpoints[0]["summary"] in ("List items", "")
     ex = [e for e in capture.examples if e["path"] == "/items"][0]
     assert ex["status"] == 200 and '"apple"' in ex["body"] and "json" in ex["content_type"]
-    assert capture.screenshots == []  # backends: no screenshots
+    assert capture.screenshots == []  # no route answers with HTML: no screenshots
+
+
+HTML_APP = """
+from fastapi import FastAPI
+from fastapi.responses import HTMLResponse
+
+app = FastAPI()
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+def home():
+    return "<h1>reader</h1>"
+
+
+@app.get("/about", response_class=HTMLResponse)
+def about():
+    return "<p>about</p>"
+
+
+@app.get("/api/voices")
+def voices():
+    return ["ka-GE"]
+
+
+@app.get("/api/voices/{name}")
+def voice(name: str):
+    return name
+"""
+
+
+def _html_app(tmp_path: Path) -> list[smoke.App]:
+    (tmp_path / "requirements.txt").write_text("fastapi\nuvicorn\n")
+    (tmp_path / "main.py").write_text(HTML_APP)
+    apps, _ = smoke.detect(tmp_path, {})
+    return apps
+
+
+async def test_backend_html_pages_get_screenshots(tmp_path, fake_shots):
+    capture = smoke.Capture(dir=tmp_path / "shots")
+    env = envs.Env(root=Path("."), vars={}, python=Path(sys.executable))
+    report = await smoke.run(_html_app(tmp_path), env, {"startup_timeout_s": 30}, capture)
+    assert report.passed
+    # `/` is not in the OpenAPI document but is checked first; JSON routes are not pages
+    assert fake_shots[0][1] == ["/", "/about"]
+    assert [s["path"] for s in capture.screenshots] == ["/", "/about"]
+
+
+async def test_preview_opens_the_html_page_and_links_the_api_docs(tmp_path):
+    import httpx
+
+    (app,) = _html_app(tmp_path)
+    live = smoke.LiveApp(app, dict(os.environ), sys.executable)
+    try:
+        async with httpx.AsyncClient(base_url=live.base_url, timeout=10) as c:
+            assert await live.start(c, 30) is None
+        assert await preview.entry_url([live]) == live.base_url + "/"
+        assert preview.docs_url([live]) == live.base_url + "/docs"
+    finally:
+        await live.stop()
+
+
+async def test_preview_falls_back_to_the_first_html_route(tmp_path):
+    import httpx
+
+    (tmp_path / "requirements.txt").write_text("fastapi\nuvicorn\n")
+    (tmp_path / "main.py").write_text(HTML_APP.replace('@app.get("/", ', '@app.get("/home", '))
+    (app,) = smoke.detect(tmp_path, {})[0]
+    live = smoke.LiveApp(app, dict(os.environ), sys.executable)
+    try:
+        async with httpx.AsyncClient(base_url=live.base_url, timeout=10) as c:
+            assert await live.start(c, 30) is None
+        assert await preview.entry_url([live]) == live.base_url + "/about"
+    finally:
+        await live.stop()
 
 
 # --- milestone demo ------------------------------------------------------------------------------
@@ -444,6 +520,42 @@ async def test_pause_after_demo_waits_for_my_feedback(client, session, project_i
 async def test_pause_after_demo_is_off_by_default(client, session, project_id, dev_id):
     await ready_goal_demo(session, project_id, dev_id, DemoProvider())
     assert (await get(session, Project, project_id)).status == ProjectStatus.ACTIVE
+
+
+async def test_regenerate_summary_and_screenshots(client, session, project_id, dev_id, fake_shots):
+    p = DemoProvider(summary_outcome=Outcome.PROVIDER_ERROR)
+    demo = await ready_goal_demo(session, project_id, dev_id, p)
+    demo_id = demo.id
+    assert demo.summary is None and demo.summary_error
+    await client.post(f"/api/demos/{demo_id}/seen")
+
+    r = await client.post(f"/api/demos/{demo_id}/regenerate", json={})
+    assert r.status_code == 200 and r.json()["status"] == "building"
+    assert r.json()["summary_error"] is None
+    again = await client.post(f"/api/demos/{demo_id}/regenerate", json={})
+    assert again.status_code == 409  # still being prepared
+    p.summary_outcome = Outcome.SUCCEEDED
+    await tick(p)
+    d = await get(session, Demo, demo_id)
+    assert d.status == DemoStatus.READY and d.summary == GEORGIAN.strip() and d.seen_at is None
+    assert fake_shots == []  # summary only: the app was not started
+
+    # with screenshots: the app from main again, then a new summary
+    cfg = await get_setting(session, "smoke")
+    await set_setting(session, "smoke", {**cfg, "enabled": True})
+    project = await session.get(Project, project_id)
+    project.config = {"smoke": {"apps": [WEB_APP]}, "demo": {"pause_after_demo": True}}
+    await commit(session)
+    r = await client.post(f"/api/demos/{demo_id}/regenerate", json={"screenshots": True})
+    assert r.json()["status"] == "smoke"
+    await tick(p)
+    d = await get(session, Demo, demo_id)
+    assert d.status == DemoStatus.READY and d.capture["screenshots"][0]["file"] == "web-1.png"
+    assert len(p.summary_requests) == 3
+    # a regenerated demo does not pause the project again
+    assert (await get(session, Project, project_id)).status == ProjectStatus.ACTIVE
+    types = (await session.scalars(select(Event.type))).all()
+    assert types.count("demo.regenerate_requested") == 2
 
 
 # --- live preview --------------------------------------------------------------------------------

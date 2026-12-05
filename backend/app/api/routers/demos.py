@@ -13,7 +13,7 @@ from app.core.errors import DomainError
 from app.core.events import commit
 from app.db.enums import DemoStatus
 from app.db.models import Demo, Project
-from app.schemas.demos import DemoCounts, DemoOut, FeedbackIn
+from app.schemas.demos import DemoCounts, DemoOut, FeedbackIn, RegenerateIn
 
 router = APIRouter(prefix="/demos", tags=["demos"])
 
@@ -89,6 +89,20 @@ async def send_feedback(
     demo = await _demo(session, demo_id, lock=True)
     try:
         await demos.submit_feedback(session, demo, body.text)
+    except DomainError as e:
+        raise http_error(e) from None
+    await commit(session)
+    return await _out(session, demo)
+
+
+@router.post("/{demo_id}/regenerate", response_model=DemoOut)
+async def regenerate(
+    demo_id: int, body: RegenerateIn, session: AsyncSession = Depends(get_session)
+) -> DemoOut:
+    """Write the summary again; `screenshots`: also retake screenshots from main first."""
+    demo = await _demo(session, demo_id, lock=True)
+    try:
+        demos.regenerate(session, demo, screenshots=body.screenshots)
     except DomainError as e:
         raise http_error(e) from None
     await commit(session)

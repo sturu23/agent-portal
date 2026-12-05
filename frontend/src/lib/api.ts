@@ -46,6 +46,8 @@ export type DemoTaskResult = { id: number; title: string; agent?: string | null;
 export type DemoPreview = {
   state?: "requested" | "starting" | "running" | "stop_requested" | "stopped" | "failed";
   url?: string | null;
+  /** FastAPI's interactive API docs (secondary link). */
+  docs_url?: string | null;
   expires_at?: string;
   error?: string;
   stopped_reason?: string;
@@ -226,6 +228,8 @@ export const api = {
       request<Demo>(`/api/demos/${id}/feedback`, json("POST", { text })),
     preview: (id: number) => request<Demo>(`/api/demos/${id}/preview`, { method: "POST" }),
     stopPreview: (id: number) => request<Demo>(`/api/demos/${id}/preview/stop`, { method: "POST" }),
+    regenerate: (id: number, screenshots: boolean) =>
+      request<Demo>(`/api/demos/${id}/regenerate`, json("POST", { screenshots })),
     screenshotUrl: (id: number, file: string) =>
       `${API_URL}/api/demos/${id}/screenshots/${encodeURIComponent(file)}`,
   },

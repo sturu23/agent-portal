@@ -24,7 +24,9 @@ class DemoOut(BaseModel):
         description="screenshots [{app, path, file, title}], endpoints, examples, notes"
     )
     results: dict[str, Any] = Field(description="tasks [{id, title, checks}], smoke")
-    preview: dict[str, Any] = Field(description="state, url, expires_at, error")
+    preview: dict[str, Any] = Field(
+        description="state, url (the app page), docs_url (API docs), expires_at, error"
+    )
     feedback: str | None
     feedback_state: str | None
     feedback_result: dict[str, Any] | None
@@ -40,3 +42,9 @@ class DemoCounts(BaseModel):
 
 class FeedbackIn(BaseModel):
     text: str = Field(default="", max_length=4000, description="Empty = looks good, continue")
+
+
+class RegenerateIn(BaseModel):
+    screenshots: bool = Field(
+        default=False, description="Also start the app from main again for new screenshots"
+    )

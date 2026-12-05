@@ -55,9 +55,11 @@ async def start(
     event: str,
     data: dict[str, Any] | None = None,
     model: str | None = None,
+    max_output_tokens: int | None = None,
 ) -> Job:
     """Create the run (and its `run.started`-style event). The caller commits.
-    `model`: another model than the CTO's (e.g. the helper model for demo summaries)."""
+    `model`: another model than the CTO's (e.g. the helper model for demo summaries).
+    `max_output_tokens`: replaces the CTO cap for this run (Georgian text needs more)."""
     model = model or cto.default_model
     now = datetime.now(UTC)
     timeout = min(cto.timeout_s, MAX_TIMEOUT_S)
@@ -102,7 +104,7 @@ async def start(
             max_turns=2,
             max_tool_calls=0,
             timeout_s=timeout,
-            max_output_tokens=min(cto.max_output_tokens, MAX_OUTPUT_TOKENS),
+            max_output_tokens=max_output_tokens or min(cto.max_output_tokens, MAX_OUTPUT_TOKENS),
             result_schema=schema,
             system_prompt_mode=mode,
         ),

@@ -10,6 +10,9 @@ port, probes its routes and kills it again. Detected automatically:
   probes = the static pages found in `app/**/page.*` or `pages/` (status < 400, no error page).
 
 Override per project in `project.config["smoke"]`:
+Demo capture: frontends get screenshots of their passing pages; backends (FastAPI, Flask, …)
+of every probed GET route without parameters that answers with `text/html` (plus `/`).
+
 `{"enabled": false}` or `{"apps": [{"name", "cmd" (use {port}), "cwd", "kind":
 "backend"|"frontend", "ready_path", "probes": ["/", ...], "env": {}}]}`.
 """
@@ -50,6 +53,32 @@ ERROR_MARKERS = (
     "__next_error__",
 )
 BACKEND, FRONTEND = "backend", "frontend"
+
+
+def is_html(r: httpx.Response) -> bool:
+    """A page a person can look at: a successful answer with Content-Type text/html."""
+    ctype = r.headers.get("content-type", "").lower()
+    return r.status_code < 400 and ctype.startswith("text/html")
+
+
+async def html_pages(
+    client: httpx.AsyncClient, paths: list[str], limit: int, known: dict[str, bool] | None = None
+) -> list[str]:
+    """The paths (in order, `/` first) that answer GET with an HTML page. `known`: answers
+    already fetched (path -> is HTML), so nothing is requested twice."""
+    found: list[str] = []
+    for path in dict.fromkeys(["/", *paths]):
+        if len(found) >= limit:
+            break
+        ok = (known or {}).get(path)
+        if ok is None:
+            try:
+                ok = is_html(await client.get(path))
+            except httpx.HTTPError:
+                ok = False
+        if ok:
+            found.append(path)
+    return found
 
 
 @dataclass
@@ -327,7 +356,7 @@ def _body_excerpt(r: httpx.Response) -> str:
     return r.text[:EXAMPLE_CHARS]
 
 
-async def _discover(
+async def discover(
     client: httpx.AsyncClient, limit: int, app: App | None = None, capture: Capture | None = None
 ) -> list[str]:
     """GET routes without path parameters from the app's OpenAPI document."""
@@ -442,12 +471,14 @@ async def run_app(
             paths = (
                 app.probes
                 if app.probes is not None
-                else await _discover(client, max_probes, app, capture)
+                else await discover(client, max_probes, app, capture)
             )
             probes = []
+            html: dict[str, bool] = {}
             for p in paths[:max_probes]:
                 res, resp = await _probe(client, p, app.kind)
                 probes.append(res)
+                html[p] = resp is not None and is_html(resp)
                 if capture is not None and resp is not None and app.kind == BACKEND:
                     capture.examples.append(
                         {
@@ -461,6 +492,10 @@ async def run_app(
                     )
             if capture is not None and app.kind == FRONTEND:
                 await _screenshots(live, [p.path for p in probes if p.ok], capture)
+            elif capture is not None and capture.max_screenshots > len(capture.screenshots):
+                left = capture.max_screenshots - len(capture.screenshots)
+                pages = await html_pages(client, list(html), left, html)
+                await _screenshots(live, pages, capture)
             return AppResult(
                 app, True, probes, log_tail="" if all(p.ok for p in probes) else live.tail()
             )

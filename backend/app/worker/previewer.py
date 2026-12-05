@@ -98,7 +98,7 @@ class Previews:
         if p is not None:
             with contextlib.suppress(Exception):
                 await self._stop(p)
-        await self._set(s, d, state="stopped", stopped_reason=reason, url=None)
+        await self._set(s, d, state="stopped", stopped_reason=reason, url=None, docs_url=None)
         emit(
             s,
             "demo.preview_stopped",
@@ -152,6 +152,7 @@ class Previews:
                     d,
                     state="running",
                     url=p.url,
+                    docs_url=p.docs_url,
                     ports=p.ports(),
                     expires_at=expires.isoformat(),
                     checkout=str(p.checkout),
@@ -183,7 +184,12 @@ class Previews:
                 d = await s.get(Demo, demo_id)
                 if d is not None:
                     await self._set(
-                        s, d, state="stopped", stopped_reason="worker stopped", url=None
+                        s,
+                        d,
+                        state="stopped",
+                        stopped_reason="worker stopped",
+                        url=None,
+                        docs_url=None,
                     )
             self.live.clear()
             await commit(s)

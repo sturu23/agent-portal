@@ -10,6 +10,7 @@ import {
   MessageSquare,
   Play,
   Presentation,
+  RefreshCw,
   Send,
   Square,
 } from "lucide-react";
@@ -186,6 +187,16 @@ function PreviewControls({ demo }: { demo: Demo }) {
             {expires && ` · stops automatically at ${expires.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`}
           </span>
         )}
+        {state === "running" && p.docs_url && (
+          <a
+            href={p.docs_url}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
+          >
+            <ExternalLink className="size-3" /> API docs
+          </a>
+        )}
       </div>
       {state === "failed" && p.error && (
         <pre className="max-h-40 overflow-auto whitespace-pre-wrap rounded-md border border-red-900/60 bg-red-950/30 p-2 text-xs text-red-300">
@@ -195,6 +206,29 @@ function PreviewControls({ demo }: { demo: Demo }) {
       {state === "stopped" && p.stopped_reason && (
         <p className="text-xs text-muted-foreground">Last preview {p.stopped_reason}.</p>
       )}
+    </div>
+  );
+}
+
+/** Write the summary again (Haiku); optionally retake the screenshots from main first. */
+function RegenerateButtons({ demo }: { demo: Demo }) {
+  const qc = useQueryClient();
+  const regen = useMutation({
+    mutationFn: (screenshots: boolean) => api.demos.regenerate(demo.id, screenshots),
+    onSuccess: (d) => {
+      qc.setQueryData(["demos", d.id], d);
+      qc.invalidateQueries({ queryKey: ["demos"] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+  return (
+    <div className="flex flex-wrap gap-2">
+      <Button variant="outline" size="sm" onClick={() => regen.mutate(false)} disabled={regen.isPending}>
+        <RefreshCw className="size-4" /> Regenerate summary
+      </Button>
+      <Button variant="ghost" size="sm" onClick={() => regen.mutate(true)} disabled={regen.isPending}>
+        <ImageIcon className="size-4" /> Retake screenshots
+      </Button>
     </div>
   );
 }
@@ -466,6 +500,7 @@ export function DemoDetail({ id }: { id: number }) {
             </p>
           )}
           {ready && <PreviewControls demo={d} />}
+          {ready && <RegenerateButtons demo={d} />}
         </CardContent>
       </Card>
 

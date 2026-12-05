@@ -746,6 +746,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demos/{demo_id}/regenerate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Regenerate
+         * @description Write the summary again; `screenshots`: also retake screenshots from main first.
+         */
+        post: operations["regenerate_api_demos__demo_id__regenerate_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/demos/{demo_id}/preview": {
         parameters: {
             query?: never;
@@ -1167,7 +1187,7 @@ export interface components {
             };
             /**
              * Preview
-             * @description state, url, expires_at, error
+             * @description state, url (the app page), docs_url (API docs), expires_at, error
              */
             preview: {
                 [key: string]: unknown;
@@ -1540,6 +1560,15 @@ export interface components {
             duration_ms: number | null;
             /** Finished At */
             finished_at: string | null;
+        };
+        /** RegenerateIn */
+        RegenerateIn: {
+            /**
+             * Screenshots
+             * @description Also start the app from main again for new screenshots
+             * @default false
+             */
+            screenshots: boolean;
         };
         /**
          * Risk
@@ -3353,6 +3382,41 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    regenerate_api_demos__demo_id__regenerate_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegenerateIn"];
             };
         };
         responses: {

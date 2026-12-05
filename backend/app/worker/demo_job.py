@@ -43,6 +43,8 @@ async def _smoke(sm: async_sessionmaker[AsyncSession], demo_id: int) -> bool:
         repo, slug, branch = project.repo_path, project.slug, project.default_branch
         config, cfg = dict(project.config or {}), await get_setting(session, "smoke")
         capture = demos.capture_for(await demos.settings(session), demos.demo_dir(demo_id))
+        if capture is not None:  # a retake replaces the old screenshots
+            await asyncio.to_thread(shutil.rmtree, capture.dir, True)
         emit(
             session,
             "demo.smoke_started",
@@ -107,6 +109,7 @@ async def build(
             event="demo.summary_started",
             data={"demo_id": demo.id},
             model=helper,
+            max_output_tokens=demos.SUMMARY_MAX_OUTPUT_TOKENS,
         )
         await commit(session)
 

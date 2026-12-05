@@ -193,11 +193,14 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    whole goal is completed, you get a demo (sidebar **Demos** with a badge for new ones, a card
    on the project's Goals tab, a *Demo ready* event in Activity, and a browser notification if
    you allow it on the Demos page). A demo shows a short summary in Georgian (one Haiku run on
-   the task results and knowledge notes, no repo reading), screenshots of the main pages
-   (Playwright, taken from the smoke-check app instance, no tokens), the API endpoints with
-   one example response each, and the check, test and smoke results. **Open live preview**
-   starts the app from a temporary checkout of `main` on free 127.0.0.1 ports and opens it in
-   a new tab; **Stop preview**, or it stops after `demos.preview_minutes` (30). Your
+   the task results and knowledge notes, no repo reading; **Regenerate summary** writes it
+   again, **Retake screenshots** also restarts the app first), screenshots of the main pages
+   (Playwright, taken from the smoke-check app instance, no tokens: frontend pages, and every
+   backend GET route without parameters that answers with HTML, `/` first), the API
+   endpoints with one example response each, and the check, test and smoke results. **Open
+   live preview** starts the app from a temporary checkout of `main` on free 127.0.0.1 ports
+   and opens its main page (`/` or the first HTML page) in a new tab, with an *API docs* link
+   for FastAPI; **Stop preview**, or it stops after `demos.preview_minutes` (30). Your
    **feedback** on a demo goes to the CTO, who turns it into follow-up tasks (one goal round,
    counted against `goals.max_goal_rounds`); **Looks good, continue** sends none. Per project
    (Settings → Pipeline): *Pause after demo until I give feedback* (off by default).
