@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import exists, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import approvals, demos, planning, smoke
+from app.core import approvals, autopilot, demos, planning, smoke
 from app.core.events import emit
 from app.core.settings_store import get_setting
 from app.db.enums import (
@@ -287,8 +287,32 @@ async def build_prompt(session: AsyncSession, plan: Plan) -> str:
 
 
 async def _needs_input(
-    session: AsyncSession, plan: Plan, project: Project, message: str, *, run_id: int | None
+    session: AsyncSession,
+    plan: Plan,
+    project: Project,
+    message: str,
+    *,
+    run_id: int | None,
+    limit: bool = False,
 ) -> None:
+    """Ask me about the goal. With autopilot on only the round limit (`limit`) asks; any other
+    open question is settled: the goal completes with the question noted."""
+    if not limit and await autopilot.enabled(session):
+        v = dict(plan.verification or {})
+        v["autopilot"] = message[:1000]
+        plan.verification = v
+        plan.status, plan.decided_at, plan.error = P.COMPLETED, datetime.now(UTC), None
+        emit(
+            session,
+            "goal.completed",
+            actor="system",
+            project_id=project.id,
+            run_id=run_id,
+            message=f"Plan #{plan.id} completed on autopilot (not asking you): {message[:200]}",
+            data={"plan_id": plan.id, "autopilot": True},
+        )
+        await demos.goal_completed(session, plan)
+        return
     plan.status = P.NEEDS_INPUT
     plan.error = message[:1000]
     await approvals.request(
@@ -363,6 +387,7 @@ async def apply_verdict(
             project,
             f"still not complete after {plan.rounds} follow-up rounds: " + "; ".join(gaps)[:400],
             run_id=run_id,
+            limit=True,
         )
         return
     data = {"milestones": [], "tasks": list(result.get("tasks") or [])[:max_tasks]}

@@ -145,12 +145,20 @@ def fake_redis() -> AsyncIterator[FakeRedis]:
 
 
 @pytest.fixture
-async def session(fake_redis: FakeRedis) -> AsyncIterator[AsyncSession]:
+async def session(fake_redis: FakeRedis, request) -> AsyncIterator[AsyncSession]:
     tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
     async with get_sessionmaker()() as s:
         await s.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
         await s.commit()
         await seed(s)
+        # Most tests exercise the approval gates: autopilot (the product default) is off
+        # unless a test is marked `autopilot`.
+        if request.node.get_closest_marker("autopilot") is None:
+            from app.db.models import Setting
+
+            row = await s.get(Setting, "autopilot")
+            row.value = {"enabled": False}
+            await s.commit()
         yield s
 
 

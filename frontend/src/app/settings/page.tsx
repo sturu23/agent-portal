@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { AutopilotSetting } from "@/components/autopilot";
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
 import { TextSizeSetting } from "@/components/text-size-setting";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ const DESCRIPTIONS: Record<string, string> = {
     "Today's token allowance follows the weekly Claude limit: the tokens left up to the 7-day pause % are spread over the days until the reset, night hours (local) count night_weight times. The daily budget stays the upper limit.",
   api_fallback:
     "While Claude Pro usage pauses the worker, keep working through the same CLI billed to ANTHROPIC_API_KEY (.env), up to daily_usd_cap per day. Off by default.",
+  autopilot: "Autopilot master switch (also at the top of this page).",
   approvals: "Approval gates and the token threshold that requires approval before a run.",
   context: "Context pack size limits and memory settings.",
   router: "Model routing rules, escalation chain and Opus over-budget behaviour.",
@@ -106,7 +108,8 @@ export default function SettingsPage() {
         title="Settings"
         description="Global settings stored in the database. Hosts, ports, paths and secrets live in .env."
       />
-      <div className="mb-6 max-w-xl">
+      <div className="mb-6 grid max-w-5xl gap-6 lg:grid-cols-2">
+        <AutopilotSetting />
         <TextSizeSetting />
       </div>
       {settings.isPending && <LoadingRows rows={4} />}

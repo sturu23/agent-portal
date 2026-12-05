@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_session
 from app.api.errors import bad_request, conflict, not_found
 from app.config import get_settings
+from app.core import autopilot
 from app.core.events import commit, emit
 from app.core.git_ops import RepoError, branch_exists, init_repo, validate_repo
 from app.db.models import Project
@@ -19,6 +20,14 @@ from app.schemas.projects import (
 )
 
 router = APIRouter(prefix="/projects", tags=["projects"])
+
+
+async def _out(session: AsyncSession, project: Project) -> ProjectOut:
+    out = ProjectOut.model_validate(project)
+    out.effective_approvals, out.autopilot = await autopilot.project_state(
+        session, project.config or {}
+    )
+    return out
 
 
 async def _get(session: AsyncSession, project_id: int) -> Project:
@@ -62,15 +71,15 @@ async def project_defaults() -> ProjectDefaults:
 
 
 @router.get("", response_model=list[ProjectOut])
-async def list_projects(session: AsyncSession = Depends(get_session)) -> list[Project]:
+async def list_projects(session: AsyncSession = Depends(get_session)) -> list[ProjectOut]:
     query = select(Project).where(Project.deleted_at.is_(None)).order_by(Project.name)
-    return list((await session.scalars(query)).all())
+    return [await _out(session, p) for p in (await session.scalars(query)).all()]
 
 
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 async def create_project(
     body: ProjectCreate, session: AsyncSession = Depends(get_session)
-) -> Project:
+) -> ProjectOut:
     if body.slug:
         if await session.scalar(select(Project.id).where(Project.slug == body.slug)):
             raise conflict(f"slug '{body.slug}' is already used")
@@ -98,7 +107,7 @@ async def create_project(
         default_branch=branch,
         daily_token_budget=body.daily_token_budget,
         cost_budget_usd=body.cost_budget_usd,
-        config=body.config,
+        config=await _new_config(session, body.config),
     )
     session.add(project)
     await session.flush()
@@ -120,18 +129,27 @@ async def create_project(
         )
     await commit(session)
     await session.refresh(project)
-    return project
+    return await _out(session, project)
+
+
+async def _new_config(session: AsyncSession, config: dict | None) -> dict:
+    """With autopilot on, new projects start with plan, merge and cost approvals off (gates
+    given explicitly in the request win)."""
+    config = dict(config or {})
+    if await autopilot.enabled(session):
+        config["approvals"] = {**autopilot.NEW_PROJECT_APPROVALS, **(config.get("approvals") or {})}
+    return config
 
 
 @router.get("/{project_id}", response_model=ProjectOut)
-async def get_project(project_id: int, session: AsyncSession = Depends(get_session)) -> Project:
-    return await _get(session, project_id)
+async def get_project(project_id: int, session: AsyncSession = Depends(get_session)) -> ProjectOut:
+    return await _out(session, await _get(session, project_id))
 
 
 @router.patch("/{project_id}", response_model=ProjectOut)
 async def update_project(
     project_id: int, body: ProjectUpdate, session: AsyncSession = Depends(get_session)
-) -> Project:
+) -> ProjectOut:
     project = await _get(session, project_id)
     data = body.model_dump(exclude_unset=True)
 
@@ -160,7 +178,7 @@ async def update_project(
         )
     await commit(session)
     await session.refresh(project)
-    return project
+    return await _out(session, project)
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

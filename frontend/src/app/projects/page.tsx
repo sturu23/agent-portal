@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { AutopilotBadge } from "@/components/autopilot";
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
 import { ProjectForm, toFormValues, toPayload } from "@/components/project-form";
 import { Badge } from "@/components/ui/badge";
@@ -65,6 +66,7 @@ export default function ProjectsPage() {
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{p.name}</span>
                     <Badge variant={p.status === "active" ? "secondary" : "outline"}>{p.status}</Badge>
+                    <AutopilotBadge on={p.autopilot} />
                   </div>
                   <div className="truncate font-mono text-xs text-muted-foreground">
                     {p.repo_path} · {p.default_branch}

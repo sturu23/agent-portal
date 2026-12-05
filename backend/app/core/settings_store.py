@@ -55,6 +55,8 @@ def validate_setting(key: str, value: Any) -> None:
             v = value.get(k, 1)
             if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 20:
                 raise Invalid(f"goals.{k} must be an integer from 0 to 20")
+    if key == "autopilot" and not isinstance(value.get("enabled", True), bool):
+        raise Invalid("autopilot.enabled must be true or false")
     if key == "demos":
         for k, lo, hi in (
             ("max_screenshots", 0, 20),

@@ -1474,6 +1474,19 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+            /**
+             * Autopilot
+             * @description Runs without asking me (badge)
+             * @default false
+             */
+            autopilot: boolean;
+            /**
+             * Effective Approvals
+             * @description Gates that apply: approve_plan, approve_merge, cost_threshold_tokens
+             */
+            effective_approvals?: {
+                [key: string]: unknown;
+            };
         };
         /**
          * ProjectStatus

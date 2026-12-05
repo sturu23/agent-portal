@@ -140,18 +140,16 @@ async def _merge_decided(
 
 
 async def gate_enabled(session: AsyncSession, project: Project, gate: str) -> bool:
-    """Per-project override (project.config.approvals) over the global `approvals` setting."""
-    from app.core.settings_store import get_setting
+    """Per-project override (project.config.approvals), else autopilot (off), else the
+    global `approvals` setting."""
+    from app.core import autopilot
 
-    glob = await get_setting(session, "approvals")
-    proj = (project.config or {}).get("approvals") or {}
-    return bool(proj.get(gate, glob.get(gate, True)))
+    eff, _ = await autopilot.project_state(session, project.config or {})
+    return bool(eff[gate])
 
 
 async def cost_threshold(session: AsyncSession, project: Project) -> int | None:
-    from app.core.settings_store import get_setting
+    from app.core import autopilot
 
-    glob = await get_setting(session, "approvals")
-    proj = (project.config or {}).get("approvals") or {}
-    value = proj.get("cost_threshold_tokens", glob.get("cost_threshold_tokens"))
-    return int(value) if value else None
+    eff, _ = await autopilot.project_state(session, project.config or {})
+    return eff["cost_threshold_tokens"]

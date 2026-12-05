@@ -16,7 +16,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import activity, approvals, checks, control, dev_tools, envs, git_ops, router, usage
+from app.core import (
+    activity,
+    approvals,
+    autopilot,
+    checks,
+    control,
+    dev_tools,
+    envs,
+    git_ops,
+    router,
+    usage,
+)
 from app.core import tasks as task_core
 from app.core.context import NO_COMMANDS_NOTE, build_task_prompt
 from app.core.events import commit, emit, publish_live
@@ -60,6 +71,8 @@ def _fmt_tokens(n: int) -> str:
 
 async def _route(session: AsyncSession, task: Task, agent: Agent) -> router.Choice:
     cfg = await get_setting(session, "router")
+    if await autopilot.enabled(session):  # no Opus approval: drop to Sonnet instead
+        cfg = {**cfg, "opus_over_budget_action": "sonnet"}
     return router.choose(
         override=task.model_override,
         complexity=task.complexity,
@@ -118,6 +131,9 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
         task_core.block_for_triage(session, task, actor="system", reason=choice.blocked)
         await commit(session)
         return None
+    if choice.gate == "opus" and await autopilot.enabled(session):
+        # Autopilot never asks: Sonnet isn't allowed for this agent, so Opus runs anyway.
+        choice = router.Choice(choice.model, f"{choice.reason}; autopilot: runs anyway")
     if choice.gate == "opus":
         await approvals.request(
             session,

@@ -7,6 +7,7 @@ import { useParams, useRouter } from "next/navigation";
 import { Suspense, useState } from "react";
 import { toast } from "sonner";
 
+import { AutopilotBadge } from "@/components/autopilot";
 import { Kanban } from "@/components/kanban";
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
 import { PipelineSettings } from "@/components/pipeline-settings";
@@ -69,7 +70,12 @@ function ProjectPageInner() {
       </Link>
       <PageHeader
         title={p.name}
-        description={<span className="font-mono text-xs">{p.repo_path}</span>}
+        description={
+          <span className="flex items-center gap-2">
+            <span className="font-mono text-xs">{p.repo_path}</span>
+            <AutopilotBadge on={p.autopilot} />
+          </span>
+        }
         actions={
           <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
             <Trash2 className="size-4" /> Delete

@@ -70,3 +70,8 @@ class ProjectOut(ProjectBase):
     health_score: int | None
     created_at: datetime
     updated_at: datetime
+    autopilot: bool = Field(default=False, description="Runs without asking me (badge)")
+    effective_approvals: dict[str, Any] = Field(
+        default_factory=dict,
+        description="Gates that apply: approve_plan, approve_merge, cost_threshold_tokens",
+    )

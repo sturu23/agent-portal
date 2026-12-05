@@ -38,8 +38,9 @@ function textToChecks(text: string): Config["checks"] | undefined {
 export function PipelineSettings({ project }: { project: Project }) {
   const qc = useQueryClient();
   const config = (project.config ?? {}) as Config;
-  const [plan, setPlan] = useState(config.approvals?.approve_plan ?? true);
-  const [merge, setMerge] = useState(config.approvals?.approve_merge ?? true);
+  const eff = project.effective_approvals as { approve_plan?: boolean; approve_merge?: boolean };
+  const [plan, setPlan] = useState(config.approvals?.approve_plan ?? eff.approve_plan ?? true);
+  const [merge, setMerge] = useState(config.approvals?.approve_merge ?? eff.approve_merge ?? true);
   const [checks, setChecks] = useState(checksToText(config.checks));
   const [pauseAfterDemo, setPauseAfterDemo] = useState(config.demo?.pause_after_demo ?? false);
 

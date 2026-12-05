@@ -245,6 +245,9 @@ DEFAULT_SETTINGS: dict[str, object] = {
     # While the worker is paused by the Claude Pro usage limits, keep working through the
     # same CLI billed to ANTHROPIC_API_KEY (.env), up to `daily_usd_cap` per local day.
     "api_fallback": {"enabled": False, "daily_usd_cap": 5.0},
+    # Autopilot: no plan / merge / cost / Opus approvals, the CTO decides goals. Only a CTO
+    # triage escalation and a goal at max_goal_rounds ask me (app.core.autopilot).
+    "autopilot": {"enabled": True},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,

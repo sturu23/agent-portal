@@ -215,8 +215,17 @@ Sonnet or Opus (rules in Settings → `router`). Tasks created by hand without a
 short Haiku call to rate them. A run that fails twice on a model retries on the next one;
 after Opus the task is blocked. Every run records the chosen model and why.
 
-**Gates.** Plan and merge approval (per project), runs estimated above the cost threshold,
-and Opus beyond its daily budget all wait in **Approvals**.
+**Autopilot (default).** Settings → **Autopilot** is on out of the box: no plan, merge, cost
+or Opus approvals (Opus over its daily budget drops to Sonnet), and the CTO's goal decisions
+are final (a question it would have asked is noted on the goal). Only two things still ask
+you: a CTO triage that **escalates** a blocked task, and a goal that reached
+`goals.max_goal_rounds`. New projects start with their plan, merge and cost approvals off and
+show an **Autopilot** badge; a gate you switch on in Project → Settings → Pipeline still
+applies (and removes the badge).
+
+**Gates** (autopilot off, or switched on per project). Plan and merge approval (per project),
+runs estimated above the cost threshold, and Opus beyond its daily budget all wait in
+**Approvals**.
 
 | Outcome | Task becomes |
 |---|---|
