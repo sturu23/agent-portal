@@ -8,7 +8,10 @@ Flags verified against the installed CLI (2.1.332, `claude --help`) and a smoke 
   sections`); replace used ~38% fewer input tokens in the smoke test.
 - `--max-turns` (hidden from help, works: result subtype `error_max_turns`).
 - `--max-budget-usd` works on a subscription (list-price equivalent; checked after each model
-  call, so a run can overshoot by one call): result subtype `error_max_budget_usd`.
+  call, so a run can overshoot by one call): result subtype `error_max_budget_usd`. It also
+  puts "USD budget: $spent/$max; $left remaining" into the model's context, which Haiku
+  misread as nearly nothing left and gave up (task #17). Sent only for API-billed runs; on
+  the subscription the portal's per-task token budget (`RunRequest.max_tokens`) applies.
 - `--json-schema`: validated result in `result.structured_output`.
 - `--tools` (available) + `--allowedTools` (auto-approved) + `--permission-prompts none`
   (anything else is denied, never waits for input). Rules like `Bash(pytest *)` in
@@ -416,6 +419,8 @@ class ClaudeCodeProvider:
         env = cli_env(req)
         if self.api_key:
             env["ANTHROPIC_API_KEY"] = self.api_key
+        else:
+            req = replace(req, max_budget_usd=None)  # dollars mean nothing on the subscription
         proc = StreamProc(
             build_args(req, self.claude_bin), cwd=req.cwd, stdin_text=req.prompt, env=env
         )

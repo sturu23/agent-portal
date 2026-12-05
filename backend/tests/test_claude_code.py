@@ -388,3 +388,16 @@ def test_effective_tokens_count_cache_reads_at_ten_percent():
 
     u = Usage(input=100, output=50, cache_read=10_000, cache_write=200)
     assert u.effective == 100 + 50 + 200 + 1000 and u.total == 10_350
+
+
+async def test_usd_budget_only_for_api_billed_runs(fake_cli, monkeypatch, tmp_path):
+    """On the subscription the flag only put a misleading "USD budget" line in the context."""
+    monkeypatch.setenv("FAKE_FIXTURE", str(CLI / "dev_success.jsonl"))
+    await fake_cli.run(req(tmp_path, max_budget_usd=Decimal("2")), _async_noop, _never)
+    sent = json.loads((tmp_path / "args.json").read_text(encoding="utf-8"))
+    assert "--max-budget-usd" not in sent
+
+    api = ClaudeCodeProvider([sys.executable, str(FIX / "fake_claude.py")], api_key="sk-test")
+    await api.run(req(tmp_path, max_budget_usd=Decimal("2")), _async_noop, _never)
+    sent = json.loads((tmp_path / "args.json").read_text(encoding="utf-8"))
+    assert sent[sent.index("--max-budget-usd") + 1] == "2.0000"
