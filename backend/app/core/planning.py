@@ -29,7 +29,7 @@ CHECK_ONLY_RE = re.compile(
     r"^\s*(?:(?:re-?)?run|execute|verify|validate|check|confirm|ensure)\b.{0,60}?\b"
     r"(?:tests?|test suite|pytest|jest|vitest|lint(?:er|ing)?|ruff|mypy|eslint|"
     r"type ?checks?|the build|smoke)\b"
-    r"|^\s*(?:live\s+)?smoke[- ]tests?\b"
+    r"|^\s*(?!(?:add|write|create|implement|build|automate)\b)(?:[\w/-]+\s+){0,3}smoke[- ]tests?\b"
     r"|^\s*(?:manual(?:ly)?\s+)?(?:test|try|start|launch)\s+the\s+(?:app|server|ui)\b",
     re.I,
 )

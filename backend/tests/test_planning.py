@@ -94,7 +94,9 @@ def test_check_only_tasks_are_dropped_and_dependents_relinked():
     assert [t["key"] for t in plan["tasks"]] == ["t1", "t2", "t5"]
     assert plan["tasks"][2]["depends_on"] == ["t2", "t1"]  # t4 -> t3 -> t2
     assert planning.validate(plan, AGENTS) == []
+    assert planning.is_check_only({"title": "API smoke test: start the server, check voices"})
     for title in ("Check password strength on signup", "Add smoke tests for the API",
+                  "Write API smoke tests",
                   "Write pytest suite with mocked edge-tts", "Run migrations on startup"):  # fmt: skip
         assert not planning.is_check_only({"title": title}), title
     data = planning.follow_up_data([_check_task("f1", "Verify all tests pass", [])], 6)
