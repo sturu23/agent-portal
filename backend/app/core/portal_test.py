@@ -96,6 +96,27 @@ def tail(text: str, n: int = TAIL_LINES) -> str:
     return f"… ({len(lines) - n} earlier lines hidden)\n" + "\n".join(lines[-n:])
 
 
+BACKEND_DIR = Path(__file__).resolve().parents[2]  # for `python -m app.core.env_sync`
+
+
+def sync_env() -> tuple[int, str]:
+    """Install dependencies whose manifest changed (requirements.txt, package.json) into
+    the project env, through the portal (`app.core.env_sync`). (exit code, message)."""
+    if not os.environ.get("PORTAL_PROJECT"):
+        return 0, ""
+    env = {**os.environ, "PYTHONPATH": str(BACKEND_DIR)}
+    proc = subprocess.run(
+        [sys.executable, "-m", "app.core.env_sync"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        env=env,
+        check=False,
+    )
+    return proc.returncode, tail((proc.stdout or "") + (proc.stderr or ""), 15)
+
+
 def main(argv: list[str]) -> int:
     if not argv or argv[0] in ("-h", "--help"):
         print(USAGE)
@@ -104,6 +125,12 @@ def main(argv: list[str]) -> int:
     if error:
         print(f"portal-test: {error}\n{USAGE}")
         return 2
+    code, message = sync_env()
+    if message:
+        print(f"portal-test: {message}")
+    if code != 0:
+        print("portal-test: tests not run. Finish with status blocked and name the package.")
+        return code
     env = {**os.environ, "CI": "1"}  # JS runners: no watch mode
     proc = subprocess.run(
         command(argv, kind),

@@ -90,6 +90,7 @@ def test_task_prompt_lists_commands_only_when_given():
     prompt, _ = build_task_prompt(task, project, "task/7", ["pytest", "ruff"])
     assert "only these commands: pytest, ruff" in prompt
     assert "portal-test tests/test_x.py::test_name" in prompt and "never the whole suite" in prompt
-    assert "Do not install packages or run lint" in prompt
+    assert "Never install packages or run lint yourself" in prompt
+    assert "portal-test installs it" in prompt
     prompt, _ = build_task_prompt(task, project, "task/7")
     assert "Shell:" not in prompt

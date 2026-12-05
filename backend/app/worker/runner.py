@@ -296,7 +296,15 @@ async def prepare_commands(sm: async_sessionmaker[AsyncSession], c: Claim) -> No
         )
         bin_dir = dev_tools.install_wrapper(get_settings().env_root_path() / "_portal_bin")
         path = env.vars.get("PATH") or os.environ.get("PATH", "")
-        req.env = {**req.env, **env.vars, "PATH": str(bin_dir) + os.pathsep + path}
+        req.env = {
+            **req.env,
+            **env.vars,
+            "PATH": str(bin_dir) + os.pathsep + path,
+            # portal-test installs changed dependencies into this env before the tests
+            "PORTAL_ENV_ROOT": str(get_settings().env_root_path()),
+            "PORTAL_PROJECT": c.project_slug,
+            "PORTAL_ENV_TOOLS": ",".join(sorted(tools)),
+        }
         return
     except (envs.EnvError, OSError) as e:
         error = str(e)

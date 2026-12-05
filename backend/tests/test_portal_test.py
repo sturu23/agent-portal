@@ -62,3 +62,36 @@ def test_launchers_are_written_once(tmp_path):
     mtime = (bin_dir / "portal-test").stat().st_mtime_ns
     dev_tools.install_wrapper(bin_dir)
     assert (bin_dir / "portal-test").stat().st_mtime_ns == mtime
+
+
+def test_sync_installs_changed_dependencies_first(tmp_path, monkeypatch):
+    from app.core import env_sync, envs
+
+    calls = []
+
+    async def fake_prepare(root, project, worktree, tools):
+        calls.append((root, project, worktree, tools))
+        return envs.Env(root=root / project, installed=["python"])
+
+    monkeypatch.setattr(envs, "prepare", fake_prepare)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PORTAL_ENV_ROOT", str(tmp_path / "envs"))
+    monkeypatch.setenv("PORTAL_PROJECT", "shop")
+    monkeypatch.setenv("PORTAL_ENV_TOOLS", "pytest,ruff")
+    assert env_sync.main() == 0
+    assert calls == [(tmp_path / "envs", "shop", tmp_path, {"pytest", "ruff"})]
+    monkeypatch.delenv("PORTAL_PROJECT")
+    assert env_sync.main() == 0 and len(calls) == 1  # outside a portal run: nothing to do
+
+
+def test_failed_install_stops_the_tests(tmp_path):
+    cwd = _project(tmp_path)
+    blocker = tmp_path / "not-a-dir"
+    blocker.write_text("")
+    env = {**__import__("os").environ, "PORTAL_ENV_ROOT": str(blocker), "PORTAL_PROJECT": "p"}
+    r = subprocess.run(
+        [sys.executable, str(dev_tools.WRAPPER), "tests/test_x.py::test_1"],
+        cwd=cwd, capture_output=True, text=True, env=env, check=False,
+    )  # fmt: skip
+    assert r.returncode == 3, r.stdout + r.stderr
+    assert "installing dependencies failed" in r.stdout and "tests not run" in r.stdout

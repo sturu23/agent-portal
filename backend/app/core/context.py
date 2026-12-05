@@ -24,8 +24,9 @@ def commands_note(commands: list[str]) -> str:
     return (
         f"\nShell: you may run only these commands: {', '.join(commands)}. Run only the "
         "tests for your change: `portal-test tests/test_x.py::test_name` (test files or "
-        "tests, never the whole suite; you see the last 40 lines). Do not install packages "
-        "or run lint: the portal runs all checks after you finish."
+        "tests, never the whole suite; you see the last 40 lines). New dependency: add it "
+        "to requirements.txt / package.json; portal-test installs it before the tests. Never "
+        "install packages or run lint yourself: the portal runs all checks after you finish."
     )
 
 

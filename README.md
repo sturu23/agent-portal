@@ -166,7 +166,9 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    for `*.test.*` / `*.spec.*` files; never a directory or the whole suite; only the last 40
    lines are shown) and `npm run build`, in the project's environment, editable in Settings →
    `dev_commands`. No installs, no lint: the checks run everything after the run. Anything
-   else is denied without a prompt.
+   else is denied without a prompt. A developer who needs a new package adds it to
+   `requirements.txt` / `package.json`; `portal-test` first brings the project environment up
+   to date (`core/env_sync.py`, the same install as the checks), then runs the tests.
    Every developer run starts with a **repo map** built by code (`core/repo_map.py`): the
    project description or README's first paragraph and the tracked files with line counts,
    plus the rule to read only the files and sections it needs.
