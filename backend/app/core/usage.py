@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.providers.base import RateLimit
 from app.db.enums import AccountStatus, ProviderKind, RunKind, RunStatus
-from app.db.models import Account, Run, Task
+from app.db.models import Account, Run, Task, UsageSnapshot
 
 RUN_TOKENS = Run.input_tokens + Run.output_tokens + Run.cache_read_tokens + Run.cache_write_tokens
 
@@ -74,22 +74,39 @@ def _iso(d: datetime | None) -> str | None:
     return d.isoformat() if d else None
 
 
-async def record_rate_limit(session: AsyncSession, rl: RateLimit) -> None:
-    """Store the latest usage on the Claude Code account (shown on Accounts / worker status)."""
+async def record_rate_limit(session: AsyncSession, rl: RateLimit, run: Run | None = None) -> None:
+    """Store the latest usage on the Claude Code account (sidebar, Overview, pacing) and keep
+    it as history (`usage_snapshots`). The CLI reports it once per run, at the run's start,
+    so the value is from when the run started (Claude Code has no token-free usage check)."""
+    observed = (run.started_at if run is not None else None) or datetime.now(UTC)
+    session.add(
+        UsageSnapshot(
+            taken_at=observed,
+            source="run",
+            run_id=run.id if run is not None else None,
+            five_hour_pct=rl.five_hour_pct,
+            five_hour_resets_at=rl.five_hour_resets_at,
+            seven_day_pct=rl.seven_day_pct,
+            seven_day_resets_at=rl.seven_day_resets_at,
+        )
+    )
     account = await claude_account(session)
     if account is None:
         return
-    account.meta = {
-        **(account.meta or {}),
-        "usage": {
-            "status": rl.status,
-            "five_hour_pct": rl.five_hour_pct,
-            "five_hour_resets_at": _iso(rl.five_hour_resets_at),
-            "seven_day_pct": rl.seven_day_pct,
-            "seven_day_resets_at": _iso(rl.seven_day_resets_at),
-            "checked_at": datetime.now(UTC).isoformat(),
-        },
-    }
+    previous = ((account.meta or {}).get("usage") or {}).get("checked_at")
+    # Runs finish out of order: never replace a value observed later.
+    if previous is None or datetime.fromisoformat(previous) <= observed:
+        account.meta = {
+            **(account.meta or {}),
+            "usage": {
+                "status": rl.status,
+                "five_hour_pct": rl.five_hour_pct,
+                "five_hour_resets_at": _iso(rl.five_hour_resets_at),
+                "seven_day_pct": rl.seven_day_pct,
+                "seven_day_resets_at": _iso(rl.seven_day_resets_at),
+                "checked_at": observed.isoformat(),
+            },
+        }
     if rl.status == "rejected":
         account.status = AccountStatus.LIMITED
         account.limit_reset_at = rl.resets_at or datetime.now(UTC) + timedelta(hours=1)

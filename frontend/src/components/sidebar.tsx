@@ -22,8 +22,8 @@ import { Suspense } from "react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
+import { SidebarUsage } from "@/components/usage";
 import { api } from "@/lib/api";
-import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const NAV = [
@@ -49,10 +49,6 @@ const STATUS_DOT: Record<string, string> = {
   unknown: "bg-zinc-500",
 };
 
-function pct(v: unknown): string {
-  return typeof v === "number" ? `${Math.round(v)}%` : "—";
-}
-
 function WorkerSwitch() {
   const qc = useQueryClient();
   const worker = useQuery({ queryKey: ["worker"], queryFn: api.worker.status, refetchInterval: 15_000 });
@@ -67,11 +63,7 @@ function WorkerSwitch() {
 
   const w = worker.data;
   if (!w) return null;
-  const left = Math.max(w.today_allowance - w.tokens_today, 0);
   const until = w.paused_until ? new Date(w.paused_until).toLocaleString() : null;
-  const reset = w.weekly_resets_at
-    ? new Date(w.weekly_resets_at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
-    : null;
   return (
     <>
       <div className="flex items-center gap-2">
@@ -97,25 +89,7 @@ function WorkerSwitch() {
           {w.paused_reason}
         </p>
       )}
-      <div className="flex items-center justify-between text-muted-foreground">
-        <span title="Today's share of the weekly Claude limit (nights count double); the daily cap is the upper limit">
-          Today&apos;s allowance
-        </span>
-        <span
-          className="font-mono text-foreground"
-          title={`${w.tokens_today.toLocaleString()} of ${w.today_allowance.toLocaleString()} used · daily cap ${w.daily_token_cap.toLocaleString()}
-${w.allowance_note}`}
-        >
-          {formatTokens(left)} / {formatTokens(w.today_allowance)}
-        </span>
-      </div>
-      <div className="flex items-center justify-between text-muted-foreground">
-        <span>Weekly used</span>
-        <span className="font-mono text-foreground" title={reset ? `7-day window resets ${reset}` : "No usage reported yet"}>
-          {pct(w.usage?.seven_day_pct)}
-          {reset && <span className="text-muted-foreground"> · resets {reset}</span>}
-        </span>
-      </div>
+      <SidebarUsage />
       {w.api_fallback_enabled && (
         <div className="flex items-center justify-between text-muted-foreground">
           <span title="While Claude Pro usage pauses the worker, runs bill the Anthropic API">API fallback</span>
@@ -124,15 +98,6 @@ ${w.allowance_note}`}
           </span>
         </div>
       )}
-      <div className="flex items-center justify-between text-muted-foreground">
-        <span>Claude usage 5h</span>
-        <span
-          className="font-mono text-foreground"
-          title={`Auto-pause at ${w.usage_limits.pause_at_five_hour_pct}% (5h) / ${w.usage_limits.pause_at_seven_day_pct}% (7d)`}
-        >
-          {pct(w.usage?.five_hour_pct)}
-        </span>
-      </div>
     </>
   );
 }

@@ -12,6 +12,8 @@ export type ClaudeCodeStatus = Schemas["ClaudeCodeStatusOut"];
 export type PortalEvent = Schemas["EventOut"];
 export type SettingsMap = Record<string, unknown>;
 export type Task = Schemas["TaskOut"];
+export type Usage = Schemas["UsageOut"];
+export type UsageWindow = Schemas["UsageWindow"];
 export type TaskCreate = Schemas["TaskCreate"];
 export type TaskUpdate = Schemas["TaskUpdate"];
 export type TaskStatus = Schemas["TaskStatus"];
@@ -233,6 +235,7 @@ export const api = {
     screenshotUrl: (id: number, file: string) =>
       `${API_URL}/api/demos/${id}/screenshots/${encodeURIComponent(file)}`,
   },
+  usage: () => request<Usage>("/api/usage"),
   worker: {
     status: () => request<WorkerStatus>("/api/worker"),
     pause: (body: { reason?: string; cancel_running?: boolean } = {}) =>

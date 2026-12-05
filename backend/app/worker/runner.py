@@ -561,7 +561,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     # Subscription usage: remember it, pause before the limit is hit.
     pause: tuple[str, datetime] | None = None
     if result.rate_limit is not None:
-        await usage.record_rate_limit(session, result.rate_limit)
+        await usage.record_rate_limit(session, result.rate_limit, run)
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
 
     actor = c.agent_key

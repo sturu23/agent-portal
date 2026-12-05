@@ -436,7 +436,7 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
     }.get(outcome, RunStatus.FAILED)
     pause = None
     if result.rate_limit is not None:
-        await usage.record_rate_limit(session, result.rate_limit)
+        await usage.record_rate_limit(session, result.rate_limit, run)
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
 
     verdict = (result.result or {}).get("status") if outcome == Outcome.SUCCEEDED else None

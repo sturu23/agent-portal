@@ -820,6 +820,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Usage
+         * @description Claude Pro usage: both windows, today's allowance, 7-day history, portal share.
+         */
+        get: operations["get_usage_api_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1910,6 +1930,82 @@ export interface components {
             risk?: components["schemas"]["Risk"] | null;
             /** Depends On */
             depends_on?: number[] | null;
+        };
+        /** UsageOut */
+        UsageOut: {
+            five_hour: components["schemas"]["UsageWindow"];
+            seven_day: components["schemas"]["UsageWindow"];
+            /**
+             * Checked At
+             * @description When the shown values were reported
+             */
+            checked_at: string | null;
+            /** Freshness Note */
+            freshness_note: string;
+            /**
+             * Allowance Used
+             * @description Tokens used today
+             */
+            allowance_used: number;
+            /**
+             * Allowance Total
+             * @description Today's allowance (tokens)
+             */
+            allowance_total: number;
+            /** Allowance Paced */
+            allowance_paced: boolean;
+            /** Allowance Note */
+            allowance_note: string;
+            /**
+             * History
+             * @description Reported values of the last 7 days
+             */
+            history: components["schemas"]["UsagePoint"][];
+            share: components["schemas"]["UsageShare"];
+        };
+        /** UsagePoint */
+        UsagePoint: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Seven Day Pct */
+            seven_day_pct: number | null;
+            /** Five Hour Pct */
+            five_hour_pct: number | null;
+        };
+        /** UsageShare */
+        UsageShare: {
+            /**
+             * Portal Pct
+             * @description Estimated % of the 7-day window from agents
+             */
+            portal_pct: number | null;
+            /**
+             * Other Pct
+             * @description The rest: my own Claude Code / claude.ai use
+             */
+            other_pct: number | null;
+            /** Portal Tokens */
+            portal_tokens: number;
+            /** Note */
+            note: string;
+        };
+        /** UsageWindow */
+        UsageWindow: {
+            /**
+             * Pct
+             * @description Used % of the window (Claude Pro), None = unknown
+             */
+            pct: number | null;
+            /** Resets At */
+            resets_at: string | null;
+            /**
+             * Pause At Pct
+             * @description The worker pauses at this % (null = off)
+             */
+            pause_at_pct: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -3528,6 +3624,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_usage_api_usage_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageOut"];
                 };
             };
         };

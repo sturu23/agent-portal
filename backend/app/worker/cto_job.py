@@ -165,7 +165,7 @@ async def settle(
     run.error = None if result.outcome == Outcome.SUCCEEDED else result.error
     pause = None
     if result.rate_limit is not None:
-        await usage.record_rate_limit(session, result.rate_limit)
+        await usage.record_rate_limit(session, result.rate_limit, run)
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
     if result.outcome == Outcome.USAGE_LIMITED:
         until = (result.rate_limit and result.rate_limit.resets_at) or datetime.now(

@@ -12,6 +12,7 @@ from app.api.routers import (
     runs,
     settings,
     tasks,
+    usage,
     worker,
 )
 
@@ -31,5 +32,6 @@ def register(api: APIRouter) -> None:
         plans,
         activity,
         demos,
+        usage,
     ):
         api.include_router(module.router)

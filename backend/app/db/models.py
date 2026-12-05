@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -397,3 +398,18 @@ class Demo(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     __table_args__ = (Index("ix_demos_status", "status"),)
+
+
+class UsageSnapshot(Base):
+    """Claude Pro usage as reported at one moment (a run's `rate_limit_event`, or a poll)."""
+
+    __tablename__ = "usage_snapshots"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    taken_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    source: Mapped[str] = mapped_column(String(20))  # run | poll
+    run_id: Mapped[int | None] = mapped_column(ForeignKey("runs.id", ondelete="SET NULL"))
+    five_hour_pct: Mapped[float | None] = mapped_column(Float)
+    five_hour_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seven_day_pct: Mapped[float | None] = mapped_column(Float)
+    seven_day_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

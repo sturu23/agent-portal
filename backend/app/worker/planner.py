@@ -178,7 +178,7 @@ async def finalize(session: AsyncSession, plan_id: int, run_id: int, result: Run
     record_usage(run, result)
     run.result = result.result
     if result.rate_limit is not None:
-        await usage.record_rate_limit(session, result.rate_limit)
+        await usage.record_rate_limit(session, result.rate_limit, run)
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
         if pause is not None:
             await control.auto_pause(session, pause[0], until=pause[1])

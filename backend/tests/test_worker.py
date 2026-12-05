@@ -299,6 +299,10 @@ async def test_usage_threshold_pauses_until_reset_then_resumes(client, session, 
     account = await session.scalar(select(Account).where(Account.provider == "claude_code"))
     await session.refresh(account)
     assert account.meta["usage"]["seven_day_pct"] == 86
+    from app.db.models import UsageSnapshot
+
+    snap = await session.scalar(select(UsageSnapshot))
+    assert snap.seven_day_pct == 86 and snap.run_id is not None and snap.source == "run"
 
     # paused: nothing starts
     t2 = await _task(client, project_id, dev_id, "Next")

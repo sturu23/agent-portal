@@ -5,6 +5,7 @@ import Link from "next/link";
 
 import { ComingSoon, PageHeader } from "@/components/page";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { UsageCard } from "@/components/usage";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 
@@ -45,6 +46,7 @@ export default function OverviewPage() {
         <Stat label="Pending approvals" value="0" href="/approvals" />
         <Stat label="Daily token budget" value={budgets.data ? formatTokens(budgets.data.daily_token_budget) : "—"} />
       </div>
+      <UsageCard />
       <ComingSoon
         phase={5}
         what="Project health, agents working right now, pending approvals and today's tokens and cost."

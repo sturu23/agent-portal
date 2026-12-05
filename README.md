@@ -218,6 +218,14 @@ Sonnet or Opus (rules in Settings → `router`). Tasks created by hand without a
 short Haiku call to rate them. A run that fails twice on a model retries on the next one;
 after Opus the task is blocked. Every run records the chosen model and why.
 
+**Claude Pro usage.** The sidebar shows two bars, *5 საათი* and *კვირა* (green < 60%, yellow
+60–85%, red > 85%, with the reset time and the pause threshold), today's allowance and how
+fresh the values are; the Overview has a bigger card with the week's 7-day % chart and an
+estimate of how much came from portal agents vs. your own Claude Code / claude.ai use
+(`GET /api/usage`). The CLI reports usage only at the start of a run that spends tokens and
+has no token-free usage check, so the portal shows the last reported value with its time
+(each one is kept in `usage_snapshots`).
+
 **Output limits.** Every CLI run gets `CLAUDE_CODE_MAX_OUTPUT_TOKENS` from the agent's *max
 output tokens* (Agents page; defaults: CTO and developers 8000, reviewer 3000) or, for Haiku
 helpers (scoring, demo summaries), `router.helper_max_output_tokens` (2000; demo summaries
