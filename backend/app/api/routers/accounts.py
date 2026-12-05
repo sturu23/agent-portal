@@ -71,7 +71,12 @@ async def claude_code_status(
         # A usage limit (set by the worker in Phase 2) wins over a healthy CLI check.
         account.status = AccountStatus.LIMITED if limited else st.status
         account.last_checked_at = datetime.now(UTC)
-        account.meta = {"version": st.version, "auth_method": st.auth_method}
+        # Merge: the worker keeps the latest Claude usage (5-hour / 7-day) in meta["usage"].
+        account.meta = {
+            **(account.meta or {}),
+            "version": st.version,
+            "auth_method": st.auth_method,
+        }
         limit_reset_at = account.limit_reset_at if limited else None
         await session.commit()
 

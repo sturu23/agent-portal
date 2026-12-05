@@ -130,6 +130,25 @@ async def test_cache(monkeypatch):
     assert n["calls"] == 2
 
 
+async def test_accounts_endpoint_keeps_the_usage_the_worker_stored(client, session, monkeypatch):
+    from sqlalchemy import select
+
+    from app.db.models import Account
+
+    account = await session.scalar(select(Account).where(Account.provider == "claude_code"))
+    account.meta = {"usage": {"seven_day_pct": 9.0}}
+    await session.commit()
+
+    async def fake_get(_bin, refresh=False):
+        return cs.CliStatus(installed=True, version="2.1.332", status=AccountStatus.OK)
+
+    monkeypatch.setattr(cs.cli_status_cache, "get", fake_get)
+    await client.get("/api/accounts/claude-code")
+    await session.refresh(account)
+    assert account.meta["usage"] == {"seven_day_pct": 9.0}
+    assert account.meta["version"] == "2.1.332"
+
+
 async def test_accounts_endpoint_updates_account_row(client, monkeypatch):
     async def fake_get(_bin, refresh=False):
         return cs.CliStatus(
