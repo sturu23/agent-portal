@@ -423,8 +423,10 @@ async def feedback_prompt(session: AsyncSession, demo: Demo) -> str:
         f"Demo of {'the goal' if demo.kind == GOAL else 'milestone'}: {demo.title}",
         "Built so far:\n" + ("\n".join(lines) or "- (none)"),
         f"My feedback:\n{demo.feedback}",
+        planning.team_text(await planning.assignable_agents(session)),
         "Return `tasks` in the plan format (keys f1, f2…, depends_on among them, one agent run "
-        "each, no review/merge tasks) for what the feedback asks; none if it asks for nothing "
+        "each, only the agents above, milestone null, no review/merge tasks) for what the "
+        "feedback asks; none if it asks for nothing "
         "new. `summary`: one line on what you will change.",
     ]
     return "\n\n".join(parts)
@@ -435,7 +437,7 @@ async def apply_feedback(
 ) -> None:
     max_tasks = int((await get_setting(session, "goals")).get("max_follow_up_tasks", 6))
     summary = clip(str(result.get("summary") or ""), 500)
-    data = {"milestones": [], "tasks": list(result.get("tasks") or [])[:max_tasks]}
+    data = planning.follow_up_data(result.get("tasks"), max_tasks)
     if not data["tasks"]:
         demo.feedback_state = "done"
         demo.feedback_result = {"summary": summary or "No changes needed", "task_ids": []}

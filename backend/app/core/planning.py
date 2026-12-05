@@ -117,6 +117,19 @@ async def create_plan(
     return plan
 
 
+def team_text(team: list[Agent]) -> str:
+    """The agents a CTO prompt may assign, one per line."""
+    lines = "\n".join(f"- {a.key}: {a.role[:80]}" for a in team)
+    return f"Agents you can assign (key: role):\n{lines}"
+
+
+def follow_up_data(tasks: Any, limit: int) -> dict[str, Any]:
+    """Follow-up tasks (goal round, demo feedback, triage split) as plan data. They join no
+    milestone: a milestone key the CTO made up would only fail validation."""
+    items = [t for t in (tasks or []) if isinstance(t, dict)][:limit]
+    return {"milestones": [], "tasks": [{**t, "milestone": None} for t in items]}
+
+
 async def assignable_agents(session: AsyncSession) -> list[Agent]:
     """Enabled agents the CTO may delegate to (minus the pipeline's own reviewers)."""
     cto = await session.scalar(select(Agent).where(Agent.key == "cto"))

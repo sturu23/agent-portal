@@ -97,10 +97,7 @@ async def build_prompt(session: AsyncSession, task: Task) -> str:
             + (f" (files: {files})" if files else "")
         )
     team = await planning.assignable_agents(session)
-    parts.append(
-        "Agents you can assign (key: role):\n"
-        + "\n".join(f"- {a.key}: {clip(a.role, 80)}" for a in team)
-    )
+    parts.append(planning.team_text(team))
     parts.append(
         "Decide. `rewrite`: the brief was unclear or wrong; give a new `description` (and "
         "`acceptance_criteria`). `reassign`: wrong agent; give `agent`. `split`: too big; give "
@@ -184,7 +181,7 @@ async def apply_decision(
             await task_core.schedule_task(session, task, actor="cto")
 
     elif decision == "split":
-        data = {"milestones": [], "tasks": list(result.get("subtasks") or [])[:MAX_SPLIT]}
+        data = planning.follow_up_data(result.get("subtasks"), MAX_SPLIT)
         problems = planning.validate(data, set(agents))
         if problems or len(data["tasks"]) < MIN_SPLIT:
             decision = "escalate"

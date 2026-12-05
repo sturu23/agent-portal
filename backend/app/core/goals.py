@@ -273,10 +273,12 @@ async def build_prompt(session: AsyncSession, plan: Plan) -> str:
             "Gaps you already followed up in earlier rounds:\n"
             + "\n".join(f"- {clip(g, 160)}" for g in v["history"][-6:])
         )
+    parts.append(planning.team_text(await planning.assignable_agents(session)))
     parts.append(
         "Verdict: `complete` if the goal is met (small polish is not a gap); `follow_up` only "
         "for concrete missing pieces, with `tasks` in the plan format (keys f1, f2…, depends_on "
-        "among them, one agent run each, no review/merge tasks); `needs_human` only when a "
+        "among them, one agent run each, only the agents above, milestone null, no "
+        "review/merge tasks); `needs_human` only when a "
         "decision is needed that you cannot make, with `question`. `gaps` lists what is "
         "missing. Be brief."
     )
@@ -390,7 +392,7 @@ async def apply_verdict(
             limit=True,
         )
         return
-    data = {"milestones": [], "tasks": list(result.get("tasks") or [])[:max_tasks]}
+    data = planning.follow_up_data(result.get("tasks"), max_tasks)
     agents = {a.key: a.id for a in await planning.assignable_agents(session)}
     problems = planning.validate(data, set(agents))
     if problems:

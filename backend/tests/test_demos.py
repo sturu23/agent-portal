@@ -485,6 +485,22 @@ async def test_feedback_becomes_follow_up_tasks_in_a_new_goal_round(
     assert "demo.feedback" in types and "demo.feedback_tasks" in types
 
 
+async def test_feedback_tasks_with_a_made_up_milestone_still_become_tasks(
+    client, session, project_id, dev_id
+):
+    p = DemoProvider(feedback_tasks=[_follow_up_task(milestone="human-voice")])
+    demo = await ready_goal_demo(session, project_id, dev_id, p)
+    await client.post(f"/api/demos/{demo.id}/feedback", json={"text": "Sound human"})
+    await tick(p)
+    demo = await get(session, Demo, demo.id)
+    assert demo.feedback_state == "done", demo.feedback_result
+    task = await session.get(Task, demo.feedback_result["task_ids"][0])
+    assert task.milestone_id is None
+    prompt = p.feedback_requests[0].prompt
+    assert "Agents you can assign" in prompt and "- frontend_dev:" in prompt
+    assert "- researcher:" not in prompt  # disabled
+
+
 async def test_feedback_counts_against_max_goal_rounds(client, session, project_id, dev_id):
     p = DemoProvider()
     demo = await ready_goal_demo(session, project_id, dev_id, p, rounds=2)
