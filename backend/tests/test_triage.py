@@ -78,23 +78,23 @@ async def agent_ids(session) -> dict[str, int]:
 
 
 async def blocked_task(session, project_id, agent_ids, title="Add search", **over) -> int:
-    t = Task(
-        project_id=project_id,
-        title=title,
-        description="vague brief",
-        acceptance_criteria=["search works"],
-        assigned_agent_id=agent_ids["backend_dev"],
-        status=S.BLOCKED,
-        blocked_reason="rejected in 2 review rounds",
-        blocked_stage="dev",
-        feedback="reviewer: search.py:3 wrong index",
-        feedback_kind="review",
-        needs_triage=True,
-        scheduled=True,
-        review_round=2,
-        fail_count_by_model={"claude-sonnet-5-5": 2},
-        **over,
-    )
+    fields = {
+        "project_id": project_id,
+        "title": title,
+        "description": "vague brief",
+        "acceptance_criteria": ["search works"],
+        "assigned_agent_id": agent_ids["backend_dev"],
+        "status": S.BLOCKED,
+        "blocked_reason": "rejected in 2 review rounds",
+        "blocked_stage": "dev",
+        "feedback": "reviewer: search.py:3 wrong index",
+        "feedback_kind": "review",
+        "needs_triage": True,
+        "scheduled": True,
+        "review_round": 2,
+        "fail_count_by_model": {"claude-sonnet-5-5": 2},
+    }
+    t = Task(**{**fields, **over})
     session.add(t)
     await session.flush()
     tid = t.id
@@ -250,3 +250,25 @@ async def test_triage_can_be_switched_off(session, project_id, agent_ids):
     provider = TriageProvider()
     await tick(provider)
     assert provider.requests == []
+
+
+async def test_budget_triage_raises_once_or_asks_me(session, project_id, agent_ids):
+    reason = "token budget reached: 210k of 200k tokens"
+    tid = await blocked_task(session, project_id, agent_ids, blocked_reason=reason, complexity=3)
+    provider = TriageProvider([_decision("raise_budget", reason="tests pass, one file left")])
+    await tick(provider)
+    assert "Tokens used: 0k of a 200k budget" in provider.requests[0].prompt
+    assert "`split` (preferred)" in provider.requests[0].prompt
+    t = await task(session, tid)
+    assert t.token_budget == 300_000 and t.status == S.READY and "300k" in t.feedback
+
+    # a second raise (or a rewrite) on an over-budget task asks me instead
+    tid2 = await blocked_task(session, project_id, agent_ids, title="Other", blocked_reason=reason,
+                              token_budget=300_000)  # fmt: skip
+    await tick(TriageProvider([_decision("raise_budget")]))
+    t2 = await task(session, tid2)
+    assert t2.status == S.BLOCKED and t2.token_budget == 300_000 and t2.triage_count == 1
+    tid3 = await blocked_task(session, project_id, agent_ids, title="Third", blocked_reason=reason)
+    await tick(TriageProvider([_decision("rewrite", description="again")]))
+    t3 = await task(session, tid3)
+    assert t3.status == S.BLOCKED and t3.description == "vague brief"

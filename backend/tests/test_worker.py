@@ -599,3 +599,30 @@ async def test_partial_or_cannot_goes_to_triage(
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.BLOCKED and task.needs_triage
     assert reason in task.blocked_reason and not task.fail_count_by_model
+
+
+async def test_task_token_budget_blocks_for_triage(client, session, project_id, dev_id):
+    pipe = await get_setting(session, "pipeline")
+    await set_setting(session, "pipeline", {**pipe, "task_token_budget": {"3": 5000}})
+    await commit(session)
+    tid = await _task(client, project_id, dev_id, complexity=3, risk="low")
+    p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'")
+    await _tick(p)
+    assert p.requests[0].max_tokens == 5000  # nothing spent yet: the whole budget
+    session.add(Run(task_id=tid, kind=RunKind.DEV, provider="claude_code", model="m",
+                    status=RunStatus.FAILED, cache_read_tokens=4000))  # fmt: skip
+    await session.commit()
+    p = FakeProvider()
+    await _tick(p)
+    assert p.requests == []  # 1350 + 4000 tokens used: no new run
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert task.blocked_reason == "token budget reached: 5k of 5k tokens"
+
+
+async def test_budget_stop_mid_run_goes_to_triage(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    await _tick(FakeProvider(outcome=Outcome.BUDGET, error="stopped after 120k tokens"))
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert task.blocked_reason.startswith("token budget reached") and not task.fail_count_by_model

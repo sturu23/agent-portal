@@ -181,6 +181,8 @@ class Task(TimestampMixin, Base):
     # CTO triage (autonomy 2b): a task blocked by a real failure waits for one triage run.
     needs_triage: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     triage_count: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    # Token budget raised by triage (once, +50%); None = pipeline.task_token_budget by complexity.
+    token_budget: Mapped[int | None] = mapped_column(Integer)
     merge_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     merged_sha: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64), default="user")

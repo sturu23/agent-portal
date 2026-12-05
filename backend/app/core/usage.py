@@ -17,6 +17,27 @@ from app.db.enums import AccountStatus, ProviderKind, RunKind, RunStatus
 from app.db.models import Account, Run, Task, UsageSnapshot
 
 RUN_TOKENS = Run.input_tokens + Run.output_tokens + Run.cache_read_tokens + Run.cache_write_tokens
+BUDGET_REASON = "token budget reached"
+DEFAULT_BUDGET_COMPLEXITY = 3
+
+
+def task_budget(task: Task, pipe: dict[str, Any]) -> int | None:
+    """Tokens the task may use: its raised budget, else the table by complexity (None = off)."""
+    if task.token_budget:
+        return int(task.token_budget)
+    table = pipe.get("task_token_budget") or {}
+    value = table.get(str(task.complexity or DEFAULT_BUDGET_COMPLEXITY))
+    return int(value) if value else None
+
+
+async def task_tokens_spent(session: AsyncSession, task_id: int) -> int:
+    """All tokens of the task's runs (developer, review, triage), cache reads included."""
+    q = select(func.coalesce(func.sum(RUN_TOKENS), 0)).where(Run.task_id == task_id)
+    return int(await session.scalar(q) or 0)
+
+
+def budget_reason(spent: int, budget: int) -> str:
+    return f"{BUDGET_REASON}: {spent / 1000:.0f}k of {budget / 1000:.0f}k tokens"
 
 
 def local_day_start(now: datetime | None = None) -> datetime:

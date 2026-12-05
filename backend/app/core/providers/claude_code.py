@@ -226,6 +226,13 @@ class StreamParser:
             cache_read=int(u.get("cache_read_input_tokens") or 0),
             cache_write=int(u.get("cache_creation_input_tokens") or 0),
         )
+        return self.running_usage()
+
+    def rounds(self) -> int:
+        return len(self._msg_ids)
+
+    def running_usage(self) -> Usage:
+        """Usage so far, from the per-message numbers (the final total comes at the end)."""
         vals = self._msg_usage.values()
         return Usage(
             input=sum(x.input for x in vals),
@@ -233,9 +240,6 @@ class StreamParser:
             cache_read=sum(x.cache_read for x in vals),
             cache_write=sum(x.cache_write for x in vals),
         )
-
-    def rounds(self) -> int:
-        return len(self._msg_ids)
 
     def _assistant(self, obj: dict[str, Any]) -> list[Step]:
         msg_id = (obj.get("message") or {}).get("id")
@@ -307,7 +311,8 @@ class StreamParser:
         f = self.final
         base = RunResult(
             outcome=Outcome.PROVIDER_ERROR,
-            usage=self.usage(),
+            # A run stopped early has no final total: count what its messages reported.
+            usage=self.usage() if self.final is not None else self.running_usage(),
             tool_calls=self.tool_calls,
             session_id=self.session_id,
             rate_limit=self.rate_limit,
@@ -436,6 +441,15 @@ class ClaudeCodeProvider:
                     stopped = (Outcome.TIMEOUT, f"timed out after {req.timeout_s}s")
                 elif parser.tool_calls > req.max_tool_calls:
                     stopped = (Outcome.LIMIT, f"max tool calls ({req.max_tool_calls}) exceeded")
+                elif (
+                    req.max_tokens is not None
+                    and (used := parser.running_usage().total) > req.max_tokens
+                ):
+                    stopped = (
+                        Outcome.BUDGET,
+                        f"stopped after {used / 1000:.0f}k tokens (task budget left: "
+                        f"{req.max_tokens / 1000:.0f}k)",
+                    )
                 elif elapsed - last_cancel_check >= CANCEL_POLL_S:
                     last_cancel_check = elapsed
                     if await should_cancel():

@@ -129,6 +129,17 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             await commit(session)
             return None
 
+    tokens_left = None
+    budget = usage.task_budget(task, await get_setting(session, "pipeline"))
+    if budget is not None:
+        spent = await usage.task_tokens_spent(session, task.id)
+        if spent >= budget:
+            reason = usage.budget_reason(spent, budget)
+            task_core.block_for_triage(session, task, actor="system", reason=reason)
+            await commit(session)
+            return None
+        tokens_left = budget - spent
+
     choice = await _route(session, task, agent)
     if choice.blocked:
         task_core.block_for_triage(session, task, actor="system", reason=choice.blocked)
@@ -251,6 +262,7 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             system_prompt_mode=mode,
             allowed_tools=dt.allowed,
             disallowed_tools=dt.disallowed,
+            max_tokens=tokens_left,
         ),
         project_slug=project.slug,
         project_config=dict(project.config or {}),
@@ -633,6 +645,13 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
             )
         elif outcome == Outcome.AGENT_BLOCKED:
             task_core.block_for_triage(session, task, actor=actor, reason=error or "agent blocked")
+        elif outcome == Outcome.BUDGET:
+            await session.flush()  # this run's tokens count
+            spent = await usage.task_tokens_spent(session, task.id)
+            budget = usage.task_budget(task, await get_setting(session, "pipeline")) or spent
+            task_core.block_for_triage(
+                session, task, actor="system", reason=usage.budget_reason(spent, budget)
+            )
         elif outcome == Outcome.USAGE_LIMITED:
             task_core.change_status(
                 session, task, S.READY, actor="system", reason="Claude usage limit reached"

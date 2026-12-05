@@ -200,6 +200,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "check_timeout_s": 900,  # per check command
         # Haiku reviews tasks up to this complexity (null = always the reviewer's model).
         "cheap_review_max_complexity": 2,
+        # Tokens (incl. cache reads) a task may use, by complexity; then CTO triage.
+        "task_token_budget": {"1": 100_000, "2": 100_000, "3": 200_000, "4": 350_000, "5": 500_000},
     },
     # Shell commands developer agents may run in their worktree (app.core.dev_tools).
     # prefix: the command with any arguments; exact: only exactly this command line.

@@ -8,6 +8,10 @@ summary of what happened. The CTO picks one of:
 - reassign: another agent, the task runs again
 - split:    2-4 smaller tasks replace it (its dependents wait for them instead)
 - escalate: only a human can decide: an approval with the CTO's question
+- raise_budget: the token budget ran out but the work is clearly progressing: +50%, once
+
+A task stopped by its token budget may only be split, get its budget raised once, or be
+escalated (a rewrite or reassign would stop again at once).
 
 Config problems, environment errors, approval waits and my own cancels are never triaged.
 Callers commit.
@@ -19,7 +23,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import approvals, dag, git_ops, planning
+from app.core import approvals, dag, git_ops, planning, usage
 from app.core import tasks as task_core
 from app.core.events import emit
 from app.core.goals import clip
@@ -39,7 +43,10 @@ TRIAGE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
         "status": {"type": "string", "enum": ["done"]},
-        "decision": {"type": "string", "enum": ["rewrite", "reassign", "split", "escalate"]},
+        "decision": {
+            "type": "string",
+            "enum": ["rewrite", "reassign", "split", "escalate", "raise_budget"],
+        },
         "reason": {"type": "string"},
         "description": {"type": "string"},
         "acceptance_criteria": {"type": "array", "items": {"type": "string"}},
@@ -86,6 +93,13 @@ async def build_prompt(session: AsyncSession, task: Task) -> str:
         f"Acceptance criteria:\n{criteria}",
         f"Blocked at stage '{task.blocked_stage}': {clip(task.blocked_reason or '', 400)}",
     ]
+    budget = usage.task_budget(task, await get_setting(session, "pipeline"))
+    spent = await usage.task_tokens_spent(session, task.id)
+    parts.append(
+        f"Tokens used: {spent / 1000:.0f}k"
+        + (f" of a {budget / 1000:.0f}k budget" if budget else "")
+        + (" (already raised once)" if task.token_budget else "")
+    )
     if task.fail_count_by_model:
         parts.append(f"Failed runs by model: {task.fail_count_by_model}")
     if task.feedback:
@@ -105,7 +119,17 @@ async def build_prompt(session: AsyncSession, task: Task) -> str:
         "among them, one agent run each). `escalate`: only when a human decision is needed; "
         "give `question`. `reason`: one line. Be brief."
     )
+    if over_budget(task):
+        parts.append(
+            "The token budget ran out: `split` (preferred) into smaller tasks; "
+            "`raise_budget` (+50%, only once) only if the last summary shows clear progress "
+            "toward done; otherwise `escalate` to ask me. No rewrite or reassign."
+        )
     return "\n\n".join(parts)
+
+
+def over_budget(task: Task) -> bool:
+    return (task.blocked_reason or "").startswith(usage.BUDGET_REASON)
 
 
 def _done(task: Task) -> None:
@@ -155,6 +179,27 @@ async def apply_decision(
     decision, reason = str(result.get("decision")), str(result.get("reason") or "")[:300]
     agents = {a.key: a.id for a in await planning.assignable_agents(session)}
     old_feedback = clip(task.feedback or task.blocked_reason or "", 700)
+
+    if over_budget(task) and decision in ("rewrite", "reassign"):
+        result = {"question": f"the token budget ran out and the CTO chose {decision} ({reason})"}
+        decision = "escalate"
+
+    if decision == "raise_budget":
+        current = usage.task_budget(task, await get_setting(session, "pipeline"))
+        if not over_budget(task) or task.token_budget or current is None:
+            why = "already raised once" if task.token_budget else "the budget was not the problem"
+            decision, result = "escalate", {"question": f"more tokens asked ({why}): {reason}"}
+        else:
+            task.token_budget = int(current * 1.5)
+            task.feedback_kind = "triage"
+            task.feedback = (
+                f"The CTO raised this task's token budget to {task.token_budget / 1000:.0f}k "
+                f"({reason}). Your earlier work is on this branch: finish what is left, do not "
+                "redo it."
+            )
+            _done(task)
+            await task_core.schedule_task(session, task, actor="cto")
+            result = {**result, "token_budget": task.token_budget}
 
     if decision in ("rewrite", "reassign"):
         asked = decision
@@ -218,7 +263,7 @@ async def apply_decision(
                     task.worktree_path = None
                 result = {**result, "created": created}
 
-    if decision not in ("rewrite", "reassign", "split"):
+    if decision not in ("rewrite", "reassign", "split", "raise_budget"):
         decision = "escalate"
         await _escalate(
             session,

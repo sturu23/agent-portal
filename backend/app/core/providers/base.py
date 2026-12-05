@@ -47,6 +47,7 @@ class Outcome(StrEnum):
     CANCELLED = "cancelled"
     USAGE_LIMITED = "usage_limited"  # subscription usage limit hit
     PROVIDER_ERROR = "provider_error"  # CLI/API failure: retried with backoff
+    BUDGET = "budget"  # the task's token budget ran out mid-run (RunRequest.max_tokens)
 
 
 @dataclass
@@ -67,6 +68,8 @@ class RunRequest:
     allowed_tools: list[str] | None = None
     disallowed_tools: list[str] = field(default_factory=list)
     env: dict[str, str] = field(default_factory=dict)
+    # Stop the run once it has used this many tokens (the task's budget left); None = no cap.
+    max_tokens: int | None = None
 
 
 @dataclass

@@ -373,3 +373,11 @@ def test_turns_are_rounds_not_parallel_tool_calls():
     p.feed(json.dumps({"type": "result", "subtype": "success", "num_turns": 4, "result": "",
                        "structured_output": {"status": "done", "summary": "ok"}}))  # fmt: skip
     assert p.finish(0).num_turns == 2 and p.tool_calls == 3
+
+
+async def test_task_budget_stops_the_run_and_keeps_its_usage(fake_cli, monkeypatch, tmp_path):
+    monkeypatch.setenv("FAKE_FIXTURE", str(CLI / "dev_success.jsonl"))
+    monkeypatch.setenv("FAKE_HANG", "1")
+    r = await fake_cli.run(req(tmp_path, max_tokens=1000), _async_noop, _never)
+    assert r.outcome == Outcome.BUDGET and "task budget left: 1k" in r.error
+    assert r.usage.total > 1000 and r.num_turns >= 1  # counted from the messages so far

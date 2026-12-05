@@ -45,3 +45,16 @@ def test_default_daily_token_cap():
     from app.config import Settings
 
     assert Settings.model_fields["daily_token_budget"].default == 500_000
+
+
+def test_task_token_budget_is_validated():
+    import pytest
+
+    from app.core.errors import Invalid
+    from app.core.settings_store import validate_setting
+
+    validate_setting("pipeline", {"task_token_budget": {"1": 100_000, "5": 500_000}})
+    validate_setting("pipeline", {"task_token_budget": None})  # off
+    for bad in ({"6": 100_000}, {"1": 500}, {"1": "100k"}, [100_000]):
+        with pytest.raises(Invalid):
+            validate_setting("pipeline", {"task_token_budget": bad})
