@@ -12,7 +12,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.providers.base import RateLimit
+from app.core.providers.base import CACHE_READ_DIVISOR, RateLimit
 from app.db.enums import AccountStatus, ProviderKind, RunKind, RunStatus
 from app.db.models import Account, Run, Task, UsageSnapshot
 
@@ -30,14 +30,21 @@ def task_budget(task: Task, pipe: dict[str, Any]) -> int | None:
     return int(value) if value else None
 
 
+# Effective tokens (task budgets): cache reads at 10%, like their price.
+RUN_EFFECTIVE_TOKENS = (
+    Run.input_tokens + Run.output_tokens + Run.cache_write_tokens
+    + Run.cache_read_tokens / CACHE_READ_DIVISOR
+)  # fmt: skip
+
+
 async def task_tokens_spent(session: AsyncSession, task_id: int) -> int:
-    """All tokens of the task's runs (developer, review, triage), cache reads included."""
-    q = select(func.coalesce(func.sum(RUN_TOKENS), 0)).where(Run.task_id == task_id)
+    """Effective tokens of all the task's runs (developer, review, triage)."""
+    q = select(func.coalesce(func.sum(RUN_EFFECTIVE_TOKENS), 0)).where(Run.task_id == task_id)
     return int(await session.scalar(q) or 0)
 
 
 def budget_reason(spent: int, budget: int) -> str:
-    return f"{BUDGET_REASON}: {spent / 1000:.0f}k of {budget / 1000:.0f}k tokens"
+    return f"{BUDGET_REASON}: {spent / 1000:.0f}k of {budget / 1000:.0f}k effective tokens"
 
 
 def local_day_start(now: datetime | None = None) -> datetime:

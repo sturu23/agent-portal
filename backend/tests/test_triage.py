@@ -257,7 +257,7 @@ async def test_budget_triage_raises_once_or_asks_me(session, project_id, agent_i
     tid = await blocked_task(session, project_id, agent_ids, blocked_reason=reason, complexity=3)
     provider = TriageProvider([_decision("raise_budget", reason="tests pass, one file left")])
     await tick(provider)
-    assert "Tokens used: 0k of a 200k budget" in provider.requests[0].prompt
+    assert "tokens used (cache reads at 10%): 0k of a 200k budget" in provider.requests[0].prompt
     assert "`split` (preferred)" in provider.requests[0].prompt
     t = await task(session, tid)
     assert t.token_budget == 300_000 and t.status == S.READY and "300k" in t.feedback

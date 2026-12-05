@@ -82,6 +82,9 @@ class Step:
     usage: "Usage | None" = None
 
 
+CACHE_READ_DIVISOR = 10  # cache reads cost ~10% of uncached input
+
+
 @dataclass
 class Usage:
     input: int = 0  # uncached input
@@ -93,6 +96,11 @@ class Usage:
     def total(self) -> int:
         """What the daily token cap counts: all input (incl. cache) + output."""
         return self.input + self.output + self.cache_read + self.cache_write
+
+    @property
+    def effective(self) -> int:
+        """What task budgets count: cache reads at 10% (what they cost), the rest in full."""
+        return self.input + self.output + self.cache_write + self.cache_read // CACHE_READ_DIVISOR
 
 
 @dataclass

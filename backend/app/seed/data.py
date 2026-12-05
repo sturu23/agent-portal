@@ -202,8 +202,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "cheap_review_max_complexity": 2,
         # Developer runs per task (reviews not counted), then one CTO triage, then blocked.
         "max_runs_per_task": 3,
-        # Tokens (incl. cache reads) a task may use, by complexity; then CTO triage.
-        "task_token_budget": {"1": 100_000, "2": 100_000, "3": 200_000, "4": 350_000, "5": 500_000},
+        # Effective tokens (cache reads at 10%) a task may use, by complexity; then CTO triage.
+        "task_token_budget": {"1": 150_000, "2": 150_000, "3": 200_000, "4": 350_000, "5": 500_000},
     },
     # Shell commands developer agents may run in their worktree (app.core.dev_tools).
     # prefix: the command with any arguments; exact: only exactly this command line.

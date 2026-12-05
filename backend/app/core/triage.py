@@ -96,7 +96,7 @@ async def build_prompt(session: AsyncSession, task: Task) -> str:
     budget = usage.task_budget(task, await get_setting(session, "pipeline"))
     spent = await usage.task_tokens_spent(session, task.id)
     parts.append(
-        f"Tokens used: {spent / 1000:.0f}k"
+        f"Effective tokens used (cache reads at 10%): {spent / 1000:.0f}k"
         + (f" of a {budget / 1000:.0f}k budget" if budget else "")
         + (" (already raised once)" if task.token_budget else "")
     )

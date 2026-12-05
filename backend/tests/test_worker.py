@@ -616,15 +616,23 @@ async def test_task_token_budget_blocks_for_triage(client, session, project_id, 
     p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'")
     await _tick(p)
     assert p.requests[0].max_tokens == 5000  # nothing spent yet: the whole budget
+    # Cache reads count 10%. The first run (in 100, out 50, write 200, read 1000) is 450
+    # effective tokens; 40k more cache reads add 4000: 550 left for the next run.
     session.add(Run(task_id=tid, kind=RunKind.DEV, provider="claude_code", model="m",
-                    status=RunStatus.FAILED, cache_read_tokens=4000))  # fmt: skip
+                    status=RunStatus.FAILED, cache_read_tokens=40_000))  # fmt: skip
+    await session.commit()
+    p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'failed'")
+    await _tick(p)
+    assert p.requests[0].max_tokens == 550
+    session.add(Run(task_id=tid, kind=RunKind.REVIEW, provider="claude_code", model="m",
+                    status=RunStatus.SUCCEEDED, cache_read_tokens=1000))  # fmt: skip
     await session.commit()
     p = FakeProvider()
     await _tick(p)
-    assert p.requests == []  # 1350 + 4000 tokens used: no new run
+    assert p.requests == []  # 450 + 4000 + 450 + 100 = 5000: budget used, no new run
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.BLOCKED and task.needs_triage
-    assert task.blocked_reason == "token budget reached: 5k of 5k tokens"
+    assert task.blocked_reason == "token budget reached: 5k of 5k effective tokens"
 
 
 async def test_budget_stop_mid_run_goes_to_triage(client, session, project_id, dev_id):

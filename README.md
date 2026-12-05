@@ -139,7 +139,7 @@ database and edited on the **Settings** page:
 | `provider.system_prompt_mode` | `replace` | `replace` = only the agent's short prompt (~38% fewer input tokens in the smoke test); `append` = after Claude Code's own system prompt |
 | `workers` | not paused, 1 parallel run | The kill switch writes here; `paused_until` is set for automatic pauses |
 | `approvals` | plan on, merge on, cost threshold 150k tokens | Global gates. Per project: **Project → Settings → Pipeline** |
-| `pipeline` | 2 review rounds, 3 check attempts, 900 s per check; token budget per task 100k (complexity 1–2), 200k (3), 350k (4), 500k (5) | Loop limits before a task is blocked for you. `task_token_budget` counts all of a task's runs, cache reads included; a run that would go over is stopped |
+| `pipeline` | 2 review rounds, 3 check attempts, 900 s per check; token budget per task 150k (complexity 1–2), 200k (3), 350k (4), 500k (5) | Loop limits before a task is blocked for you. `task_token_budget` counts *effective* tokens of all of a task's runs: uncached input, cache writes and output in full, cache reads at 10% (what they cost); a run that would go over is stopped |
 | `router` | Haiku ≤ 2 & low risk, Sonnet ≤ 4, Opus 5 / high risk; escalate after 2 code-quality failures (checks, review) | Model choice per task (see below) |
 
 ## Team workflow (Phase 3)

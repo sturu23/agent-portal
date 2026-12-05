@@ -443,11 +443,11 @@ class ClaudeCodeProvider:
                     stopped = (Outcome.LIMIT, f"max tool calls ({req.max_tool_calls}) exceeded")
                 elif (
                     req.max_tokens is not None
-                    and (used := parser.running_usage().total) > req.max_tokens
+                    and (used := parser.running_usage().effective) > req.max_tokens
                 ):
                     stopped = (
                         Outcome.BUDGET,
-                        f"stopped after {used / 1000:.0f}k tokens (task budget left: "
+                        f"stopped after {used / 1000:.0f}k effective tokens (task budget left: "
                         f"{req.max_tokens / 1000:.0f}k)",
                     )
                 elif elapsed - last_cancel_check >= CANCEL_POLL_S:
