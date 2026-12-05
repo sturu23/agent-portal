@@ -185,6 +185,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
         # Set for automatic pauses (usage limit, daily budget); the worker resumes after it.
         "paused_until": None,
         "max_parallel_runs": 1,
+        # Extra slots for quick changes (core/quick.py): they never wait behind plan work.
+        "quick_slots": 1,
     },
     # Claude Code CLI provider. system_prompt_mode: "replace" (our prompt only; ~38% fewer
     # input tokens in the Phase 2 smoke test) or "append" (after Claude Code's own prompt).

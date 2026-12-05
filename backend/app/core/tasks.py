@@ -11,12 +11,12 @@ from typing import Any
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import dag
+from app.core import control, dag
 from app.core.errors import Conflict, Invalid, NotFound
 from app.core.events import emit
 from app.core.statuses import ACTIVE, assert_transition
-from app.db.enums import MODELS, ApprovalStatus, TaskStatus
-from app.db.models import Agent, Approval, Project, Task
+from app.db.enums import MODELS, ApprovalStatus, RunStatus, TaskStatus
+from app.db.models import Agent, Approval, Project, Run, Task
 
 S = TaskStatus
 # Statuses the user may set directly (others are reached through run/cancel or the worker).
@@ -78,7 +78,7 @@ def block_for_triage(
     plain `change_status(BLOCKED)` and are never triaged.
     """
     change_status(session, task, S.BLOCKED, actor=actor, reason=reason, stage=stage)
-    if task.triage_count == 0:
+    if task.triage_count == 0 and not task.quick:  # quick changes: no CTO, I decide
         task.needs_triage = True
 
 
@@ -323,3 +323,66 @@ async def promote_dependents(session: AsyncSession, task_id: int) -> list[Task]:
             change_status(session, t, S.READY, actor="system", reason=f"dependency #{task_id} done")
             promoted.append(t)
     return promoted
+
+
+NOTE_KIND = "note"
+# Statuses "Stop and retry with my note" sends straight back to the developer.
+RETRY_NOW = frozenset({S.CHECKS, S.REVIEW, S.AWAITING_APPROVAL, S.BLOCKED, S.FAILED, S.READY})
+
+
+def note_feedback(note: str) -> str:
+    return (
+        f"{note.strip()}\n(Any earlier work is committed on this branch: keep or undo it "
+        "as this note says.)"
+    )
+
+
+async def retry_with_note(
+    session: AsyncSession, task: Task, note: str, *, actor: str = "user"
+) -> str:
+    """'Stop and retry with my note': the developer runs again with my note as feedback.
+
+    A running run is stopped first (the worker keeps its work and requeues the task:
+    runner.finalize / pipeline.finalize_review). Returns "stopping" or "requeued".
+    """
+    note = note.strip()
+    if not note:
+        raise Invalid("write a note for the retry")
+    status = TaskStatus(task.status)
+    if status in ACTIVE:
+        run_id = await session.scalar(
+            select(Run.id)
+            .where(Run.task_id == task.id, Run.status == RunStatus.RUNNING)
+            .order_by(Run.id.desc())
+            .limit(1)
+        )
+        if run_id is not None:
+            await control.set_retry_note(run_id, note)
+            await control.request_cancel(session, run_id, then="retry_task", actor=actor)
+            return "stopping"
+    if status not in RETRY_NOW and status not in ACTIVE:
+        raise Invalid(f"a task in status '{status}' can't be retried")
+    if task.assigned_agent_id is None:
+        raise Invalid("assign an agent before running the task")
+    task.feedback, task.feedback_kind = note_feedback(note), NOTE_KIND
+    task.merge_approved_at = None
+    task.scheduled, task.retry_at, task.needs_triage = True, None, False
+    task.provider_retries = 0
+    task.review_round, task.check_attempts, task.dev_runs = 0, 0, 0
+    task.last_error_hash = None
+    await session.execute(
+        update(Approval)
+        .where(Approval.task_id == task.id, Approval.status == ApprovalStatus.PENDING)
+        .values(status=ApprovalStatus.REJECTED, note="retried with a note", decided_at=func.now())
+    )
+    if status != S.READY:
+        change_status(session, task, S.READY, actor=actor, reason="retry with my note")
+    emit(
+        session,
+        "task.retry_note",
+        actor=actor,
+        project_id=task.project_id,
+        task_id=task.id,
+        message=f"{_label(task)}: retry with note: {note[:200]}",
+    )
+    return "requeued"

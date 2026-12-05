@@ -21,7 +21,10 @@ CANCEL_TTL_S = 24 * 3600
 # What happens to the task after its run is stopped:
 #   block_task  -> task becomes `blocked` (needs a decision)
 #   cancel_task -> task becomes `cancelled`
-CancelThen = Literal["block_task", "cancel_task"]
+#   retry_task  -> work so far is kept, the developer runs again with my note (NOTE_KEY)
+CancelThen = Literal["block_task", "cancel_task", "retry_task"]
+THEN_VALUES = ("block_task", "cancel_task", "retry_task")
+NOTE_KEY = "portal:retry-note:{run_id}"
 
 
 async def request_cancel(
@@ -47,11 +50,24 @@ async def request_cancel(
 
 async def cancel_requested(run_id: int) -> CancelThen | None:
     value = await get_redis().get(CANCEL_KEY.format(run_id=run_id))
-    return value if value in ("block_task", "cancel_task") else None
+    return value if value in THEN_VALUES else None
 
 
 async def clear_cancel(run_id: int) -> None:
     await get_redis().delete(CANCEL_KEY.format(run_id=run_id))
+
+
+async def set_retry_note(run_id: int, note: str) -> None:
+    await get_redis().set(NOTE_KEY.format(run_id=run_id), note, ex=CANCEL_TTL_S)
+
+
+async def pop_retry_note(run_id: int) -> str | None:
+    """My note for a `retry_task` stop (read once)."""
+    redis = get_redis()
+    key = NOTE_KEY.format(run_id=run_id)
+    note = await redis.get(key)
+    await redis.delete(key)
+    return note
 
 
 async def pause_workers(

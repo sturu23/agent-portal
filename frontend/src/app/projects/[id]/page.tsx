@@ -12,6 +12,7 @@ import { Kanban } from "@/components/kanban";
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
 import { PipelineSettings } from "@/components/pipeline-settings";
 import { PlanPanel } from "@/components/plan-panel";
+import { QuickPanel } from "@/components/quick-panel";
 import { ProjectForm, toFormValues, toPayload } from "@/components/project-form";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -82,6 +83,10 @@ function ProjectPageInner() {
           </Button>
         }
       />
+
+      <div className="mb-4">
+        <QuickPanel projectId={id} />
+      </div>
 
       <Tabs defaultValue="goals">
         <TabsList>

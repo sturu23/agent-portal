@@ -57,6 +57,7 @@ class TaskOut(BaseModel):
     labels: list[str]
     depends_on: list[int] = Field(default_factory=list)
     scheduled: bool
+    quick: bool = False
     complexity: int | None
     risk: Risk | None
     model_override: str | None

@@ -185,6 +185,8 @@ class Task(TimestampMixin, Base):
     token_budget: Mapped[int | None] = mapped_column(Integer)
     # Developer runs since the last triage / manual "Run" (reviews not counted; max 3).
     dev_runs: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
+    # Quick mode (core/quick.py): Sonnet dev → checks → Haiku review → auto-merge, no CTO.
+    quick: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     merge_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     merged_sha: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64), default="user")

@@ -282,6 +282,30 @@ runs estimated above the cost threshold, and Opus beyond its daily budget all wa
 `cancel_running: true` also stops runs in progress). Pause one project by setting its status
 to `paused`. Stop one run or cancel a task from the task page.
 
+**Stop and retry with my note** (task page, and on each running quick change): the run stops,
+its work is committed on the task branch, and the developer runs again with your note as the
+first thing to fix (`POST /api/tasks/{id}/retry {"note": …}`; that run doesn't count toward
+the 3-run limit). On a task that is waiting (checks, review, blocked, failed) it requeues
+the developer at once.
+
+### Quick mode (small daily changes)
+
+```
+instruction ─► developer (Sonnet, fresh worktree) ─► checks ─► Haiku review of the diff ─► auto-merge
+```
+
+**Project → Quick change** (or `POST /api/projects/{id}/quick {"instruction": …}`): no CTO
+plan, no classifier, no merge approval. Quick tasks jump the queue and use their own worker slot
+(`workers.quick_slots`, default 1), so they never wait behind plan work. The panel shows each
+change live: stage, wall time, effective tokens and the agent's latest step
+(`GET /api/quick?project_id=…`). Budget: the complexity-2 row of `pipeline.task_token_budget`.
+
+- If the developer finds it too big (more than ~10 rounds, many files, a design decision), it
+  changes nothing and answers `cause: too_big`: the task is cancelled and the instruction becomes
+  a normal goal (CTO plan, approval as usual).
+- Failures block the task for you (no CTO triage): retry with a note, or cancel it.
+- The developer agent is `backend_dev`; set `quick_agent` in the project config to use another.
+
 ## Architecture
 
 ```mermaid

@@ -840,6 +840,84 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/projects/{project_id}/quick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Quick
+         * @description Quick change: one developer run (Sonnet) → checks → Haiku review → auto-merge.
+         */
+        post: operations["create_quick_api_projects__project_id__quick_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quick": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Quick */
+        get: operations["list_quick_api_quick_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/quick/{task_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Quick
+         * @description Progress of any task (quick or not).
+         */
+        get: operations["get_quick_api_quick__task_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/tasks/{task_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry With Note
+         * @description Stop and retry with my note: a running run is stopped (its work kept) and the
+         *     developer runs again with the note as feedback.
+         */
+        post: operations["retry_with_note_api_tasks__task_id__retry_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1560,6 +1638,82 @@ export interface components {
          * @enum {string}
          */
         ProviderKind: "claude_code" | "api";
+        /** QuickCreate */
+        QuickCreate: {
+            /** Instruction */
+            instruction: string;
+        };
+        /**
+         * QuickOut
+         * @description Progress of a (quick) task: stage, time, tokens and the agent's last step.
+         */
+        QuickOut: {
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: number;
+            /** Title */
+            title: string;
+            /** Instruction */
+            instruction: string;
+            /** Quick */
+            quick: boolean;
+            status: components["schemas"]["TaskStatus"];
+            /**
+             * Stage
+             * @description queued | developing | checks | review | reviewing | merging | merged | blocked | failed | cancelled | converted
+             */
+            stage: string;
+            /** Finished */
+            finished: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Elapsed S */
+            elapsed_s: number;
+            /** Tokens */
+            tokens: number;
+            /** Effective Tokens */
+            effective_tokens: number;
+            /** Running Run Id */
+            running_run_id: number | null;
+            /** Last Step */
+            last_step: string | null;
+            /** Last Event */
+            last_event: string | null;
+            /** Blocked Reason */
+            blocked_reason: string | null;
+            /** Merged Sha */
+            merged_sha: string | null;
+            /**
+             * Plan Id
+             * @description Set when the change was too big: its goal plan
+             */
+            plan_id: number | null;
+            /** Runs */
+            runs: components["schemas"]["QuickRun"][];
+        };
+        /** QuickRun */
+        QuickRun: {
+            /** Id */
+            id: number;
+            kind: components["schemas"]["RunKind"];
+            /** Model */
+            model: string;
+            status: components["schemas"]["RunStatus"];
+            /** Tokens */
+            tokens: number;
+            /** Duration Ms */
+            duration_ms: number | null;
+            /** Num Turns */
+            num_turns: number;
+        };
         /** RecentRun */
         RecentRun: {
             /** Run Id */
@@ -1589,6 +1743,21 @@ export interface components {
              * @default false
              */
             screenshots: boolean;
+        };
+        /** RetryNote */
+        RetryNote: {
+            /** Note */
+            note: string;
+        };
+        /** RetryOut */
+        RetryOut: {
+            /** Task Id */
+            task_id: number;
+            /**
+             * Result
+             * @description stopping (a run is being stopped) or requeued
+             */
+            result: string;
         };
         /**
          * Risk
@@ -1840,6 +2009,11 @@ export interface components {
             depends_on?: number[];
             /** Scheduled */
             scheduled: boolean;
+            /**
+             * Quick
+             * @default false
+             */
+            quick: boolean;
             /** Complexity */
             complexity: number | null;
             risk: components["schemas"]["Risk"] | null;
@@ -3644,6 +3818,139 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UsageOut"];
+                };
+            };
+        };
+    };
+    create_quick_api_projects__project_id__quick_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                project_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["QuickCreate"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_quick_api_quick_get: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_quick_api_quick__task_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["QuickOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_with_note_api_tasks__task_id__retry_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                task_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RetryNote"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetryOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

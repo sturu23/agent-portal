@@ -9,6 +9,7 @@ import { toast } from "sonner";
 
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
 import { DiffView } from "@/components/diff-view";
+import { RetryNoteButton } from "@/components/retry-note";
 import { formatCost, formatDuration, ModelBadge, StatusBadge } from "@/components/task-bits";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -57,6 +58,7 @@ function TaskActions({ task }: { task: Task }) {
   });
   return (
     <>
+      {ACTIVE.has(task.status) && <RetryNoteButton taskId={task.id} />}
       {TO_BACKLOG.has(task.status) && (
         <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("backlog")}>
           <Undo2 className="size-4" /> Back to backlog

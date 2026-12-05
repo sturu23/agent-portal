@@ -14,6 +14,7 @@ FEEDBACK_SOURCES = {
     "triage": "the CTO changed this task after it got stuck",
     "answer": "the project owner answered the CTO's question",
     "stopped": "your previous run was stopped before it finished",
+    "note": "the project owner stopped your previous run and left this note",
 }
 
 

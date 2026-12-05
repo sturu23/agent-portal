@@ -27,6 +27,7 @@ from app.core import (
     dev_tools,
     envs,
     git_ops,
+    quick,
     repo_map,
     router,
     usage,
@@ -150,6 +151,12 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
         tokens_left = budget - spent
 
     choice = await _route(session, task, agent)
+    if (
+        task.quick
+        and not task.model_override
+        and quick.MODEL in (agent.allowed_models or [quick.MODEL])
+    ):
+        choice = router.Choice(quick.MODEL, "quick mode")
     if choice.blocked:
         task_core.block_for_triage(session, task, actor="system", reason=choice.blocked)
         await commit(session)
@@ -217,6 +224,8 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
     )
     repo = await repo_map.build(wt.path, project.description)
     prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands, repo)
+    if task.quick:
+        prompt += quick.PROMPT_NOTE
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
     account = await usage.claude_account(session)
 
@@ -586,6 +595,9 @@ def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
     cause = str(res.get("cause") or "")
     if outcome == Outcome.FAILED and cause == "nothing_to_fix":
         return Outcome.SUCCEEDED, None
+    if cause == quick.TOO_BIG and outcome != Outcome.SUCCEEDED:
+        summary = str(res.get("summary") or error or "")
+        return Outcome.AGENT_BLOCKED, f"too big for one run (split it?): {summary}"
     failed = (Outcome.FAILED, Outcome.LIMIT, Outcome.AGENT_BLOCKED)
     if outcome in failed and (cause in MISSING_CAUSES or result.denials):
         what = "; ".join(result.denials[:3]) or cause.replace("_", " ")
@@ -630,6 +642,8 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     now = datetime.now(UTC)
     cancel_then = await control.cancel_requested(c.run_id)
     await control.clear_cancel(c.run_id)
+    # "Stop and retry with my note": whatever the run ended with, it goes back to the developer.
+    retry_note = await control.pop_retry_note(c.run_id) if cancel_then == "retry_task" else None
 
     # Commit the agent's work to the task branch (success only) and record the diff.
     outcome, error = reclassify(result)
@@ -639,7 +653,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
             run.diff, run.files_changed = await git_ops.branch_diff(c.worktree)
         except git_ops.RepoError as e:
             outcome, error = Outcome.AGENT_BLOCKED, f"could not commit the agent's work: {e}"
-    elif outcome in STOPPED:
+    elif outcome in STOPPED or retry_note is not None:
         # Stopped mid-work (budget, rounds, time): keep the work on the branch and tell the
         # next run (or the triage split) where it stands, instead of starting blind.
         try:
@@ -670,10 +684,25 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
 
     actor = c.agent_key
-    if outcome in (Outcome.PROVIDER_ERROR, Outcome.USAGE_LIMITED, Outcome.CANCELLED):
+    stopped_for_note = (
+        outcome in (Outcome.PROVIDER_ERROR, Outcome.USAGE_LIMITED, Outcome.CANCELLED)
+        or retry_note is not None
+    )
+    if stopped_for_note:
         task.dev_runs = max(0, task.dev_runs - 1)  # not the agent's attempt: doesn't count
     if S(task.status) == S.IN_PROGRESS:
-        if outcome == Outcome.SUCCEEDED:
+        if retry_note is not None:
+            task.feedback = task_core.note_feedback(retry_note)
+            task.feedback_kind = task_core.NOTE_KIND
+            task.merge_approved_at = None
+            task_core.change_status(
+                session, task, S.READY, actor="user", reason="stopped: retry with my note"
+            )
+        elif quick.wants_goal(task, result.result):
+            await quick.convert_to_goal(
+                session, task, str((result.result or {}).get("summary") or "too big")
+            )
+        elif outcome == Outcome.SUCCEEDED:
             task.feedback, task.feedback_kind = None, None
             task.merge_approved_at = None  # new code needs a new approval
             if run.diff:

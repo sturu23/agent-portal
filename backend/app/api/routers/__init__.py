@@ -9,6 +9,7 @@ from app.api.routers import (
     events,
     plans,
     projects,
+    quick,
     runs,
     settings,
     tasks,
@@ -33,5 +34,6 @@ def register(api: APIRouter) -> None:
         activity,
         demos,
         usage,
+        quick,
     ):
         api.include_router(module.router)

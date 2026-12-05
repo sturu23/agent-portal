@@ -28,7 +28,8 @@ TASK_RESULT_SCHEMA: dict[str, Any] = {
         "next_steps": {"type": "array", "items": {"type": "string"}},
         "knowledge_notes": {"type": "string"},
         # Why the run ended this way, when it matters to the pipeline (see runner.reclassify).
-        "cause": {"type": "string", "enum": [*("", "nothing_to_fix"), *MISSING_CAUSES]},
+        # too_big: a quick change that needs a plan (core/quick.py).
+        "cause": {"type": "string", "enum": [*("", "nothing_to_fix", "too_big"), *MISSING_CAUSES]},
     },
     "required": ["status", "summary", "files_changed", "next_steps", "knowledge_notes"],
 }

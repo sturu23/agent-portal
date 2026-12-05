@@ -31,6 +31,7 @@ export type AgentActivity = Schemas["AgentActivity"];
 export type PipelineTask = Schemas["PipelineTask"];
 export type LiveStepFrame = Schemas["LiveStepFrame"];
 export type Demo = Schemas["DemoOut"];
+export type QuickTask = Schemas["QuickOut"];
 
 /** Shapes of the JSON fields of a demo (built by the backend, see app/core/demos.py). */
 export type DemoScreenshot = { app: string; path: string; file: string; title?: string };
@@ -187,6 +188,15 @@ export const api = {
     transition: (id: number, status: TaskStatus) =>
       request<Task>(`/api/tasks/${id}/transition`, json("POST", { status })),
     runs: (id: number) => request<Run[]>(`/api/tasks/${id}/runs`),
+    retry: (id: number, note: string) =>
+      request<Schemas["RetryOut"]>(`/api/tasks/${id}/retry`, json("POST", { note })),
+  },
+  quick: {
+    create: (projectId: number, instruction: string) =>
+      request<QuickTask>(`/api/projects/${projectId}/quick`, json("POST", { instruction })),
+    list: (projectId?: number) =>
+      request<QuickTask[]>(`/api/quick${projectId ? `?project_id=${projectId}` : ""}`),
+    get: (id: number) => request<QuickTask>(`/api/quick/${id}`),
   },
   runs: {
     get: (id: number) => request<RunDetail>(`/api/runs/${id}`),

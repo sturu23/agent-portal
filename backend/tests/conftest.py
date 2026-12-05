@@ -67,9 +67,24 @@ class FakeRedis:
 
     async def delete(self, *keys: str) -> int:
         return sum(
-            (self.kv.pop(k, None) is not None) or (self.zsets.pop(k, None) is not None)
+            (self.kv.pop(k, None) is not None)
+            or (self.zsets.pop(k, None) is not None)
+            or (self.sets.pop(k, None) is not None)
             for k in keys
         )
+
+    @property
+    def sets(self) -> "dict[str, set[str]]":
+        if not hasattr(self, "_sets"):
+            self._sets: dict[str, set[str]] = {}
+        return self._sets
+
+    async def sadd(self, key: str, *members: str) -> int:
+        self.sets.setdefault(key, set()).update(members)
+        return len(members)
+
+    async def sismember(self, key: str, member: str) -> bool:
+        return member in self.sets.get(key, set())
 
     @property
     def zsets(self) -> dict[str, dict[str, float]]:

@@ -122,7 +122,7 @@ async def send_back(
 async def to_approval(session: AsyncSession, task: Task, project: Project, summary: str) -> None:
     """Checks and reviews passed: wait for my merge approval (or merge if the gate is off)."""
     task_core.change_status(session, task, S.AWAITING_APPROVAL, actor="system")
-    if not await approvals.gate_enabled(session, project, "approve_merge"):
+    if task.quick or not await approvals.gate_enabled(session, project, "approve_merge"):
         task.merge_approved_at = datetime.now(UTC)
         return
     last_dev = await session.scalar(
@@ -340,6 +340,8 @@ def review_model(agent: Agent, task: Task, kind: RunKind, pipe: dict[str, Any]) 
     reviews and everything else use the reviewer's own model."""
     limit = pipe.get("cheap_review_max_complexity", 2)
     allowed = not agent.allowed_models or router.HAIKU in agent.allowed_models
+    if kind == RunKind.REVIEW and task.quick and allowed:
+        return router.HAIKU, "quick mode: Haiku reviewer"
     if (
         kind == RunKind.REVIEW
         and limit is not None
@@ -468,6 +470,7 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
     assert run is not None and task is not None and project is not None
     cancel_then = await control.cancel_requested(c.run_id)
     await control.clear_cancel(c.run_id)
+    retry_note = await control.pop_retry_note(c.run_id) if cancel_then == "retry_task" else None
     runner.record_usage(run, result)
     run.result, run.error = result.result, result.error
     outcome = result.outcome
@@ -502,7 +505,16 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
     )
 
     if S(task.status) == S.REVIEW:
-        if verdict == "approved":
+        if retry_note is not None:  # "Stop and retry with my note" during the review
+            await send_back(
+                session,
+                task,
+                task_core.note_feedback(retry_note),
+                kind=task_core.NOTE_KIND,
+                reason="stopped: retry with my note",
+                actor="user",
+            )
+        elif verdict == "approved":
             task.provider_retries = 0
             if await _next_reviewer(session, task) is None:
                 await to_approval(session, task, project, (result.result or {}).get("summary", ""))

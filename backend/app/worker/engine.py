@@ -128,6 +128,7 @@ class Worker:
         self.sm = sm
         self.running: dict[int, asyncio.Task[None]] = {}  # task_id -> asyncio task
         self.active_run_ids: set[int] = set()
+        self.quick_ids: set[int] = set()  # running quick tasks (own slots: workers.quick_slots)
         self._pause_logged: str | None = None
         self._api_logged: str | None = None
         self.previews = Previews(sm)
@@ -137,10 +138,15 @@ class Worker:
         async with self.sm() as s:
             return await recover_runs(s, all_running=True)
 
-    async def _slots(self, s: AsyncSession) -> int:
+    async def _slots(self, s: AsyncSession) -> tuple[int, int]:
+        """(free normal slots, free quick slots). Quick tasks use their own slots first, so a
+        quick change never waits behind plan work."""
         w = await get_setting(s, "workers")
         cap = min(int(w.get("max_parallel_runs") or 1), get_settings().claude_max_parallel_runs)
-        return max(cap, 1) - len(self.running)
+        quick_cap = int(w.get("quick_slots", 1) or 0)
+        quick_running = len(self.quick_ids & set(self.running))
+        normal = max(cap, 1) - (len(self.running) - quick_running)
+        return normal, quick_cap - quick_running
 
     async def _paused(self, s: AsyncSession) -> bool:
         w = await get_setting(s, "workers")
@@ -196,9 +202,10 @@ class Worker:
                 if not await self._api_fallback(s):
                     return []
                 api = True
-            slots = await self._slots(s)
-            if slots <= 0:
+            slots, quick_free = await self._slots(s)
+            if slots <= 0 and quick_free <= 0:
                 return []
+            slots = max(slots, 0)
             today = await pacing.today(s)
             # API fallback runs are capped in USD; the daily token cap stays a safety limit.
             limit = today.cap if api else today.allowance
@@ -274,15 +281,22 @@ class Worker:
             self.running[triage_key(task_id)] = t
             started.append(t)
             slots -= 1
-        if slots > 0 and cto_jobs:
+        if (slots > 0 or quick_free > 0) and cto_jobs:
             await self._rebuild_queue()
-        while slots > 0 and (task_id := await queue.pop()) is not None:
+        # Quick tasks come first in the queue: they take a quick slot, else a normal one.
+        while (slots > 0 or quick_free > 0) and (task_id := await queue.pop()) is not None:
             if task_id in self.running:
                 continue
+            if quick_free > 0 and await queue.is_quick(task_id):
+                quick_free -= 1
+                self.quick_ids.add(task_id)
+            elif slots > 0:
+                slots -= 1
+            else:
+                break  # only quick slots are free; the rest waits (the queue is rebuilt each tick)
             t = asyncio.create_task(self._execute(provider, task_id))
             self.running[task_id] = t
             started.append(t)
-            slots -= 1
         return started
 
     async def _rebuild_queue(self) -> None:
@@ -342,6 +356,7 @@ class Worker:
             log.exception("run of task %s crashed", task_id)
         finally:
             self.running.pop(task_id, None)
+            self.quick_ids.discard(task_id)
 
     async def shutdown(self) -> None:
         """Cancel in-flight runs: providers kill their CLI processes; recovery re-queues."""

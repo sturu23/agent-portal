@@ -103,6 +103,9 @@ def validate_setting(key: str, value: Any) -> None:
         n = value.get("max_parallel_runs", 1)
         if not isinstance(n, int) or n < 1:
             raise Invalid("workers.max_parallel_runs must be an integer ≥ 1")
+        q = value.get("quick_slots", 1)
+        if not isinstance(q, int) or not 0 <= q <= 4:
+            raise Invalid("workers.quick_slots must be an integer from 0 to 4")
 
 
 async def effective_budgets(session: AsyncSession) -> dict[str, int]:
