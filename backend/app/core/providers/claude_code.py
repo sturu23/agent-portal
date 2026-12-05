@@ -183,6 +183,9 @@ class StreamParser:
         self.final: dict[str, Any] | None = None
         self.denials: list[str] = []
         self._msg_usage: dict[str, Usage] = {}  # per API message (blocks repeat its usage)
+        # Rounds = distinct API messages. The CLI's `num_turns` counts every content block
+        # (6 parallel tool calls = 6 "turns"); `--max-turns` counts rounds.
+        self._msg_ids: set[str] = set()
 
     def feed(self, line: str) -> list[Step]:
         try:
@@ -231,7 +234,13 @@ class StreamParser:
             cache_write=sum(x.cache_write for x in vals),
         )
 
+    def rounds(self) -> int:
+        return len(self._msg_ids)
+
     def _assistant(self, obj: dict[str, Any]) -> list[Step]:
+        msg_id = (obj.get("message") or {}).get("id")
+        if msg_id:
+            self._msg_ids.add(str(msg_id))
         steps = self._assistant_steps(obj)
         usage = self._running_usage(obj.get("message") or {})
         for s in steps:
@@ -303,6 +312,7 @@ class StreamParser:
             session_id=self.session_id,
             rate_limit=self.rate_limit,
             denials=list(self.denials),
+            num_turns=self.rounds(),
         )
         if f is not None:
             for d in f.get("permission_denials") or []:
@@ -313,7 +323,7 @@ class StreamParser:
             base.error = f"CLI exited ({exit_code}) without a result: {stderr[-500:]}".strip()
             return base
         base.cost_usd = Decimal(str(f.get("total_cost_usd") or 0))
-        base.num_turns = int(f.get("num_turns") or 0)
+        base.num_turns = self.rounds() or int(f.get("num_turns") or 0)
         base.duration_ms = f.get("duration_ms")
         subtype = f.get("subtype")
         errors = "; ".join(str(e) for e in f.get("errors") or []) or str(f.get("result") or "")

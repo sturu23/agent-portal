@@ -74,7 +74,7 @@ def test_success_fixture():
     )
     assert r.usage.total == 1227 + 852 + 18203 + 1356
     assert r.cost_usd == Decimal("0.00100193")
-    assert r.num_turns == 5
+    assert r.num_turns == 4  # rounds (API messages), not the CLI's per-block count
     assert r.tool_calls == 3  # Glob, Read, Edit (StructuredOutput is protocol, not work)
     assert r.result["files_changed"] == ["calc.py"]
     assert r.result["knowledge_notes"]
@@ -361,3 +361,15 @@ def test_cli_env_strips_inherited_claude_and_anthropic_vars(tmp_path):
         "ANTHROPIC_API_KEY": "sk-chosen",  # set on purpose by the provider's caller
         "CLAUDE_CODE_MAX_OUTPUT_TOKENS": "4000",
     }
+
+
+def test_turns_are_rounds_not_parallel_tool_calls():
+    p = StreamParser("C:/w")
+    for i in range(3):  # one API message with 3 parallel tool calls, split into 3 events
+        block = {"type": "tool_use", "name": "Read", "input": {"file_path": f"f{i}"}}
+        p.feed(json.dumps({"type": "assistant", "message": {"id": "m1", "content": [block]}}))
+    text = {"type": "text", "text": "done"}
+    p.feed(json.dumps({"type": "assistant", "message": {"id": "m2", "content": [text]}}))
+    p.feed(json.dumps({"type": "result", "subtype": "success", "num_turns": 4, "result": "",
+                       "structured_output": {"status": "done", "summary": "ok"}}))  # fmt: skip
+    assert p.finish(0).num_turns == 2 and p.tool_calls == 3
