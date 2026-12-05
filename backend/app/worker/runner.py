@@ -8,6 +8,7 @@ import asyncio
 import contextlib
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -535,12 +536,27 @@ async def _agent_failed(
     )
 
 
+# Summaries that say the run lacked something a retry won't give it (web, a package).
+CANNOT_RE = re.compile(
+    r"\bno (?:internet|network|web) access\b"
+    r"|\bwithout (?:internet|network|web) access\b"
+    r"|\b(?:could ?n[o']t|cannot|can't|unable to) (?:reach|access|open|fetch|browse)"
+    r" (?:the )?(?:internet|network|web)\b"
+    r"|\bnot installed\b"
+    r"|\b(?:not allowed|not permitted|unable|could ?n[o']t|cannot|can't|may not) to install\b"
+    r"|\b(?:could ?n[o']t|cannot|can't|may not) install\b",
+    re.I,
+)
+
+
 def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
     """Outcomes no retry can change, called what they are (no retry, no model escalation):
     "nothing to fix" is a success; a run that failed after the CLI refused a tool or
-    command (or that says so in `cause`) goes straight to CTO triage."""
+    command (or that says so in `cause`), that ended "partial", or whose summary says it
+    had no web access or could not install a package goes straight to CTO triage."""
     outcome, error = result.outcome, result.error
-    cause = str((result.result or {}).get("cause") or "")
+    res = result.result or {}
+    cause = str(res.get("cause") or "")
     if outcome == Outcome.FAILED and cause == "nothing_to_fix":
         return Outcome.SUCCEEDED, None
     failed = (Outcome.FAILED, Outcome.LIMIT, Outcome.AGENT_BLOCKED)
@@ -549,6 +565,11 @@ def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
         return Outcome.AGENT_BLOCKED, f"needs a tool or command it may not use ({what})" + (
             f": {error}" if error else ""
         )
+    summary = str(res.get("summary") or "")
+    if outcome == Outcome.FAILED and CANNOT_RE.search(f"{summary} {error or ''}"):
+        return Outcome.AGENT_BLOCKED, f"lacks what a retry can't give it: {summary or error}"
+    if outcome == Outcome.FAILED and res.get("status") == "partial":
+        return Outcome.AGENT_BLOCKED, f"partial result: {summary or error}"
     return outcome, error
 
 

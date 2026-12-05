@@ -574,3 +574,28 @@ async def test_pause_is_logged_once_with_reason(client, session, caplog, monkeyp
     await client.post("/api/worker/resume")
     await w.tick()
     assert any(r.getMessage() == "worker resumed" for r in caplog.records)
+
+
+@pytest.mark.parametrize(
+    ("result", "reason"),
+    [
+        (
+            {**DONE_RESULT, "status": "partial", "summary": "wrote half"},
+            "partial result: wrote half",
+        ),
+        ({**DONE_RESULT, "status": "failed", "summary": "I had no internet access"}, "no internet"),
+        ({**DONE_RESULT, "status": "failed", "summary": "pydub is not installed"}, "not installed"),
+        (
+            {**DONE_RESULT, "status": "failed", "summary": "I'm not allowed to install it"},
+            "install",
+        ),
+    ],
+)
+async def test_partial_or_cannot_goes_to_triage(
+    client, session, project_id, dev_id, result, reason
+):
+    tid = await _task(client, project_id, dev_id)
+    await _tick(FakeProvider(outcome=Outcome.FAILED, error="agent reported", result=result))
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert reason in task.blocked_reason and not task.fail_count_by_model
