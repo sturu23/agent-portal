@@ -26,6 +26,7 @@ from app.core import (
     dev_tools,
     envs,
     git_ops,
+    repo_map,
     router,
     usage,
 )
@@ -193,7 +194,8 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
     dt = dev_tools.for_agent(
         agent.key, list(agent.allowed_tools), await get_setting(session, "dev_commands")
     )
-    prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands)
+    repo = await repo_map.build(wt.path, project.description)
+    prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands, repo)
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
     account = await usage.claude_account(session)
 

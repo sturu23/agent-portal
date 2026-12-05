@@ -34,8 +34,18 @@ NO_COMMANDS_NOTE = (
 )
 
 
+READ_RULE = (
+    "Read only the files and sections you need (Read with offset/limit, Grep for names); "
+    "never cat whole projects or many files at once."
+)
+
+
 def build_task_prompt(
-    task: Task, project: Project, branch: str, commands: list[str] | None = None
+    task: Task,
+    project: Project,
+    branch: str,
+    commands: list[str] | None = None,
+    repo_map: str | None = None,
 ) -> tuple[str, dict[str, int]]:
     criteria = "\n".join(f"- {c}" for c in task.acceptance_criteria) or "- (none given)"
     brief = (
@@ -51,7 +61,11 @@ def build_task_prompt(
         "nothing_to_fix. If you need a tool or command you may not use, stop at once: status "
         "blocked, cause missing_permission (or missing_tool), and name it in the summary."
     ) + (commands_note(commands) if commands else "")
+    repo = f"{repo_map.strip()}{chr(10)}{READ_RULE}{chr(10)}" if repo_map else ""
+    brief += f"{chr(10)}{repo}" if repo else ""
     sizes = {"task": approx_tokens(brief), "rules": approx_tokens(rules)}
+    if repo:
+        sizes["repo_map"] = approx_tokens(repo)
     feedback = ""
     if task.feedback:
         source = FEEDBACK_SOURCES.get(task.feedback_kind or "", "feedback")

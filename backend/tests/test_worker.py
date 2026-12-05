@@ -130,6 +130,7 @@ async def test_developer_gets_allowlisted_commands_in_the_project_env(
     assert rest == "venv-bin" and (Path(bin_dir) / "portal-test").is_file()
     assert req.env["VIRTUAL_ENV"] == "v"
     assert "Shell: you may run only these commands: portal-test," in req.prompt
+    assert "Repo map (" in req.prompt and "never cat whole projects" in req.prompt
     assert seen["slug"] == "shop" and Path(seen["worktree"]).name == f"task-{tid}"
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.CHECKS
