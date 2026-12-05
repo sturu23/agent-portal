@@ -31,7 +31,7 @@ class AgentSeed:
     allowed_tools: list[str]
     allowed_models: list[str] = field(default_factory=lambda: list(ALL_MODELS))
     can_delegate_to: list[str] = field(default_factory=list)
-    max_turns: int = 20
+    max_turns: int = 12  # developers; CTO 3, reviewers 5
     max_tool_calls: int = 60
     max_output_tokens: int = 8000  # CLAUDE_CODE_MAX_OUTPUT_TOKENS per run
     timeout_s: int = 900
@@ -60,7 +60,7 @@ AGENTS: list[AgentSeed] = [
             "data_analyst",
             "data_scientist",
         ],
-        max_turns=10,
+        max_turns=3,
         max_output_tokens=8000,
     ),
     AgentSeed(
@@ -71,7 +71,7 @@ AGENTS: list[AgentSeed] = [
         enabled=True,
         allowed_tools=CODER,
         can_delegate_to=["qa"],
-        max_turns=30,
+        max_turns=12,
         max_tool_calls=80,
     ),
     AgentSeed(
@@ -82,7 +82,7 @@ AGENTS: list[AgentSeed] = [
         enabled=True,
         allowed_tools=CODER,
         can_delegate_to=["qa"],
-        max_turns=30,
+        max_turns=12,
         max_tool_calls=80,
     ),
     AgentSeed(
@@ -93,7 +93,7 @@ AGENTS: list[AgentSeed] = [
         enabled=True,
         allowed_tools=READ_ONLY,
         can_delegate_to=["qa"],
-        max_turns=8,
+        max_turns=5,
         max_tool_calls=20,
         max_output_tokens=3000,
         timeout_s=300,
@@ -105,7 +105,7 @@ AGENTS: list[AgentSeed] = [
         default_model=SONNET,
         enabled=True,
         allowed_tools=CODER,
-        max_turns=25,
+        max_turns=12,
     ),
     AgentSeed(
         key="architect",
@@ -115,7 +115,7 @@ AGENTS: list[AgentSeed] = [
         enabled=False,
         allowed_tools=CODER,
         can_delegate_to=["backend_dev", "frontend_dev"],
-        max_turns=15,
+        max_turns=12,
     ),
     AgentSeed(
         key="devops",
@@ -132,7 +132,7 @@ AGENTS: list[AgentSeed] = [
         default_model=SONNET,
         enabled=False,
         allowed_tools=READ_ONLY,
-        max_turns=8,
+        max_turns=5,
         max_tool_calls=25,
         max_output_tokens=3000,
         timeout_s=300,
@@ -155,7 +155,7 @@ AGENTS: list[AgentSeed] = [
         default_model=HAIKU,
         enabled=False,
         allowed_tools=CODER,
-        max_turns=15,
+        max_turns=12,
         max_cost_per_task_usd=Decimal("0.50"),
     ),
     AgentSeed(

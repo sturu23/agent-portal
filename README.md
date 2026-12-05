@@ -263,7 +263,7 @@ runs estimated above the cost threshold, and Opus beyond its daily budget all wa
 | Developer finished without changes | `done` (nothing to merge) |
 | Checks failed | `ready` with the errors as feedback; same error twice or 3 attempts → `blocked` |
 | Review rejected | `ready` with the notes; 2 rounds → `blocked` |
-| Agent failed / max turns / timeout | retried, model escalated after 2 failures; none left → `blocked` |
+| Agent failed / max turns (developers and QA 12, reviewers 5, CTO 3) / timeout | retried, model escalated after 2 failures; none left → `blocked` |
 | Agent needs a decision, environment error, dirty `main` | `blocked` (**Run** resumes at that stage) |
 | CLI/provider error | retried with backoff (10s, 60s, 300s), then `blocked` |
 | Claude usage limit | stays queued; worker paused until the reset time |
