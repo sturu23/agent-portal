@@ -12,6 +12,19 @@ const FEED_MAX = 200;
 export const ACTIVITY_KEY = ["activity", "overview"] as const;
 
 let status: LiveStatus = "connecting";
+
+/** Browser notification for a new demo (permission is asked on the Demos page). */
+function notifyDemoReady(e: PortalEvent) {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
+  const demoId = (e.data as { demo_id?: number } | null)?.demo_id;
+  const n = new Notification("Demo ready", { body: e.message.replace(/^Demo ready: /, ""), tag: `demo-${demoId}` });
+  n.onclick = () => {
+    window.focus();
+    // Not a component (no router here); a full navigation is fine for a notification click.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+    if (demoId) window.location.href = `/demos/${demoId}`;
+  };
+}
 const listeners = new Set<() => void>();
 
 function setStatus(s: LiveStatus) {
@@ -57,6 +70,12 @@ export function connectLiveEvents(qc: QueryClient): () => void {
     if (e.type.startsWith("run.") || e.type.startsWith("worker.")) {
       qc.invalidateQueries({ queryKey: ["worker"] });
     }
+    if (e.type.startsWith("demo.") || e.type.startsWith("milestone.") || e.type.startsWith("goal.")) {
+      qc.invalidateQueries({ queryKey: ["demos"] });
+      qc.invalidateQueries({ queryKey: ["plans"] });
+      if (e.type === "demo.feedback_tasks") qc.invalidateQueries({ queryKey: ["tasks"] });
+    }
+    if (e.type === "demo.ready") notifyDemoReady(e);
   });
   // Trace steps of running runs (ephemeral frames, no event id): patch the Activity page
   // in place and refresh an open trace at most every 2 s.

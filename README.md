@@ -189,9 +189,22 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    run on a summary of what happened: rewrite the brief, reassign it, split it, or escalate to
    you (an approval with the CTO's question; your note goes to the developer). At most one
    triage per task. Settings → `goals.triage`.
-10. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
+10. **Demos**: when a milestone is done (while the rest of the goal is still being built) or the
+   whole goal is completed, you get a demo (sidebar **Demos** with a badge for new ones, a card
+   on the project's Goals tab, a *Demo ready* event in Activity, and a browser notification if
+   you allow it on the Demos page). A demo shows a short summary in Georgian (one Haiku run on
+   the task results and knowledge notes, no repo reading), screenshots of the main pages
+   (Playwright, taken from the smoke-check app instance, no tokens), the API endpoints with
+   one example response each, and the check, test and smoke results. **Open live preview**
+   starts the app from a temporary checkout of `main` on free 127.0.0.1 ports and opens it in
+   a new tab; **Stop preview**, or it stops after `demos.preview_minutes` (30). Your
+   **feedback** on a demo goes to the CTO, who turns it into follow-up tasks (one goal round,
+   counted against `goals.max_goal_rounds`); **Looks good, continue** sends none. Per project
+   (Settings → Pipeline): *Pause after demo until I give feedback* (off by default).
+   Settings → `demos`.
+11. **Approvals** (sidebar shows the count): approve merges one by one (with the diff) or
    **Approve all merges**. Rejecting a merge with a note sends the note to the developer.
-11. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
+12. **Merge**: the worker rebases the branch onto the latest `main`; if `main` moved, checks run
    again first. Then `main` is fast-forwarded (linear history) and the worktree and branch
    are removed. Your checkout of `main` is updated only if it has no uncommitted changes;
    otherwise the task blocks until you commit or stash, then **Resume merge**. A conflict goes

@@ -46,6 +46,12 @@ class Risk(StrEnum):
     HIGH = "high"
 
 
+class DemoStatus(StrEnum):
+    SMOKE = "smoke"  # milestone demo: QA starts the app for screenshots / examples
+    BUILDING = "building"  # the summary is being written
+    READY = "ready"
+
+
 class RunKind(StrEnum):
     DEV = "dev"
     REVIEW = "review"
@@ -55,6 +61,8 @@ class RunKind(StrEnum):
     HELPER = "helper"
     VERIFY = "verify"  # CTO goal verification (no tools)
     TRIAGE = "triage"  # CTO triage of a blocked task (no tools)
+    DEMO = "demo"  # demo summary (Haiku, no tools)
+    FEEDBACK = "feedback"  # CTO turns my demo feedback into tasks (no tools)
 
 
 class RunStatus(StrEnum):

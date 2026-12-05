@@ -658,6 +658,148 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/demos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Demos */
+        get: operations["list_demos_api_demos_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/counts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts */
+        get: operations["counts_api_demos_counts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Demo */
+        get: operations["get_demo_api_demos__demo_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark Seen */
+        post: operations["mark_seen_api_demos__demo_id__seen_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}/feedback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Feedback
+         * @description My feedback: the CTO turns it into follow-up tasks. Empty = looks good, continue.
+         */
+        post: operations["send_feedback_api_demos__demo_id__feedback_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start Preview
+         * @description Ask the worker to start the app from main; poll until `preview.state` is running.
+         */
+        post: operations["start_preview_api_demos__demo_id__preview_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}/preview/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Stop Preview */
+        post: operations["stop_preview_api_demos__demo_id__preview_stop_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/demos/{demo_id}/screenshots/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Screenshot */
+        get: operations["screenshot_api_demos__demo_id__screenshots__name__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -972,6 +1114,89 @@ export interface components {
             /** Tokens */
             tokens: number;
         };
+        /** DemoCounts */
+        DemoCounts: {
+            /**
+             * Unseen
+             * @description Ready demos I have not opened yet
+             */
+            unseen: number;
+        };
+        /** DemoOut */
+        DemoOut: {
+            /** Id */
+            id: number;
+            /** Project Id */
+            project_id: number;
+            /**
+             * Project Name
+             * @default
+             */
+            project_name: string;
+            /** Plan Id */
+            plan_id: number | null;
+            /** Milestone Id */
+            milestone_id: number | null;
+            /**
+             * Kind
+             * @description goal | milestone
+             */
+            kind: string;
+            /** Title */
+            title: string;
+            status: components["schemas"]["DemoStatus"];
+            /** Round */
+            round: number;
+            /** Summary */
+            summary: string | null;
+            /** Summary Error */
+            summary_error: string | null;
+            /**
+             * Capture
+             * @description screenshots [{app, path, file, title}], endpoints, examples, notes
+             */
+            capture: {
+                [key: string]: unknown;
+            };
+            /**
+             * Results
+             * @description tasks [{id, title, checks}], smoke
+             */
+            results: {
+                [key: string]: unknown;
+            };
+            /**
+             * Preview
+             * @description state, url, expires_at, error
+             */
+            preview: {
+                [key: string]: unknown;
+            };
+            /** Feedback */
+            feedback: string | null;
+            /** Feedback State */
+            feedback_state: string | null;
+            /** Feedback Result */
+            feedback_result: {
+                [key: string]: unknown;
+            } | null;
+            /** Feedback At */
+            feedback_at: string | null;
+            /** Seen At */
+            seen_at: string | null;
+            /** Ready At */
+            ready_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * DemoStatus
+         * @enum {string}
+         */
+        DemoStatus: "smoke" | "building" | "ready";
         /** EventOut */
         EventOut: {
             /** Id */
@@ -997,6 +1222,15 @@ export interface components {
             data: {
                 [key: string]: unknown;
             };
+        };
+        /** FeedbackIn */
+        FeedbackIn: {
+            /**
+             * Text
+             * @description Empty = looks good, continue
+             * @default
+             */
+            text: string;
         };
         /** FocusTask */
         FocusTask: {
@@ -1363,7 +1597,7 @@ export interface components {
          * RunKind
          * @enum {string}
          */
-        RunKind: "dev" | "review" | "security" | "qa" | "plan" | "helper" | "verify" | "triage";
+        RunKind: "dev" | "review" | "security" | "qa" | "plan" | "helper" | "verify" | "triage" | "demo" | "feedback";
         /** RunOut */
         RunOut: {
             /** Id */
@@ -2975,6 +3209,248 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ActivityOverview"];
+                };
+            };
+        };
+    };
+    list_demos_api_demos_get: {
+        parameters: {
+            query?: {
+                project_id?: number | null;
+                plan_id?: number | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    counts_api_demos_counts_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoCounts"];
+                };
+            };
+        };
+    };
+    get_demo_api_demos__demo_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    mark_seen_api_demos__demo_id__seen_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_feedback_api_demos__demo_id__feedback_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_preview_api_demos__demo_id__preview_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_preview_api_demos__demo_id__preview_stop_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    screenshot_api_demos__demo_id__screenshots__name__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                demo_id: number;
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

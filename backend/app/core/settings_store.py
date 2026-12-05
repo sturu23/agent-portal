@@ -55,6 +55,15 @@ def validate_setting(key: str, value: Any) -> None:
             v = value.get(k, 1)
             if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 20:
                 raise Invalid(f"goals.{k} must be an integer from 0 to 20")
+    if key == "demos":
+        for k, lo, hi in (
+            ("max_screenshots", 0, 20),
+            ("summary_max_words", 20, 400),
+            ("preview_minutes", 1, 240),
+        ):
+            v = value.get(k, lo)
+            if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
+                raise Invalid(f"demos.{k} must be an integer from {lo} to {hi}")
     if key == "pacing":
         for k in ("night_start_hour", "night_end_hour"):
             v = value.get(k, 0)

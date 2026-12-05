@@ -7,21 +7,22 @@ running, runs whose lease expired (worker hung) are recovered the same way.
 
 import asyncio
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, goals, pacing, queue, triage, usage
+from app.core import control, demos, goals, pacing, queue, triage, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import pipeline, planner, smoker, triager, verifier
+from app.worker import demo_job, pipeline, planner, smoker, triager, verifier
+from app.worker.previewer import Previews
 
 log = logging.getLogger("worker")
 PROVIDER_RECHECK = timedelta(minutes=5)
@@ -29,6 +30,8 @@ PROVIDER_RECHECK = timedelta(minutes=5)
 VERIFY_KEY_BASE = 1_000_000
 TRIAGE_KEY_BASE = 2_000_000
 SMOKE_KEY_BASE = 3_000_000
+DEMO_KEY_BASE = 4_000_000
+FEEDBACK_KEY_BASE = 5_000_000
 
 
 def plan_key(plan_id: int) -> int:
@@ -45,6 +48,14 @@ def smoke_key(plan_id: int) -> int:
 
 def triage_key(task_id: int) -> int:
     return -(TRIAGE_KEY_BASE + task_id)
+
+
+def demo_key(demo_id: int) -> int:
+    return -(DEMO_KEY_BASE + demo_id)
+
+
+def feedback_key(demo_id: int) -> int:
+    return -(FEEDBACK_KEY_BASE + demo_id)
 
 
 class ProviderUnavailable(RuntimeError):
@@ -119,8 +130,10 @@ class Worker:
         self.active_run_ids: set[int] = set()
         self._pause_logged: str | None = None
         self._api_logged: str | None = None
+        self.previews = Previews(sm)
 
     async def startup(self) -> list[int]:
+        await self.previews.startup()
         async with self.sm() as s:
             return await recover_runs(s, all_running=True)
 
@@ -172,6 +185,10 @@ class Worker:
 
     async def tick(self) -> list[asyncio.Task[None]]:
         """Start as many ready runs as there are free slots. Returns the started tasks."""
+        try:
+            await self.previews.reconcile()  # live previews run even while paused (no tokens)
+        except Exception:
+            log.exception("preview reconcile failed")
         async with self.sm() as s:
             await recover_runs(s, all_running=False, skip_run_ids=frozenset(self.active_run_ids))
             api = False
@@ -201,12 +218,18 @@ class Worker:
             plan_ids = await _queued_plans(s)
             if await goals.mark_ready(s):
                 await commit(s)
+            if await demos.mark_milestones(s):  # after mark_ready: a finished goal wins
+                await commit(s)
             verify_ids = [
                 i for i in await goals.verifying_plans(s) if verify_key(i) not in self.running
             ]
             triage_ids = [i for i in await triage.pending(s) if triage_key(i) not in self.running]
             smoke_ids = [i for i in await goals.smoke_plans(s) if smoke_key(i) not in self.running]
-            cto_jobs = plan_ids or verify_ids or triage_ids or smoke_ids
+            demo_ids = [i for i in await demos.pending(s) if demo_key(i) not in self.running]
+            feedback_ids = [
+                i for i in await demos.feedback_pending(s) if feedback_key(i) not in self.running
+            ]
+            cto_jobs = plan_ids or verify_ids or triage_ids or smoke_ids or demo_ids or feedback_ids
             if not cto_jobs and await queue.rebuild(s) == 0:
                 return []
             try:
@@ -234,6 +257,16 @@ class Worker:
         for plan_id in smoke_ids[: max(slots, 0)]:  # no tokens: runs the finished app
             t = asyncio.create_task(self._smoke(plan_id))
             self.running[smoke_key(plan_id)] = t
+            started.append(t)
+            slots -= 1
+        for demo_id in feedback_ids[: max(slots, 0)]:  # I am waiting for these
+            t = asyncio.create_task(self._job(demo_job.feedback, provider, demo_id, feedback_key))
+            self.running[feedback_key(demo_id)] = t
+            started.append(t)
+            slots -= 1
+        for demo_id in demo_ids[: max(slots, 0)]:
+            t = asyncio.create_task(self._job(demo_job.build, provider, demo_id, demo_key))
+            self.running[demo_key(demo_id)] = t
             started.append(t)
             slots -= 1
         for task_id in triage_ids[: max(slots, 0)]:  # unblock stuck tasks before new work
@@ -288,6 +321,20 @@ class Worker:
         finally:
             self.running.pop(triage_key(task_id), None)
 
+    async def _job(
+        self,
+        fn: Callable[..., Awaitable[None]],
+        provider: Provider,
+        demo_id: int,
+        key: Callable[[int], int],
+    ) -> None:
+        try:
+            await fn(self.sm, provider, demo_id, self.active_run_ids)
+        except Exception:
+            log.exception("%s of demo %s crashed", fn.__name__, demo_id)
+        finally:
+            self.running.pop(key(demo_id), None)
+
     async def _execute(self, provider: Provider, task_id: int) -> None:
         try:
             await pipeline.execute(self.sm, provider, task_id, self.active_run_ids)
@@ -301,3 +348,4 @@ class Worker:
         for t in list(self.running.values()):
             t.cancel()
         await asyncio.gather(*self.running.values(), return_exceptions=True)
+        await self.previews.shutdown()

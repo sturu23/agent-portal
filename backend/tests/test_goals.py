@@ -8,7 +8,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import goals
+from app.core import demos, goals
 from app.core.events import commit
 from app.core.providers.base import Outcome, RunRequest, RunResult, Usage
 from app.core.settings_store import get_setting, set_setting
@@ -44,9 +44,15 @@ class GoalProvider:
     verdicts: list[dict] = field(default_factory=lambda: [_verdict()])
     outcome: Outcome = Outcome.SUCCEEDED
     requests: list[RunRequest] = field(default_factory=list)
+    demo_requests: list[RunRequest] = field(default_factory=list)
     kind = "claude_code"
 
     async def run(self, req, on_step, should_cancel) -> RunResult:
+        if req.result_schema is demos.SUMMARY_SCHEMA:  # the demo of a completed goal
+            self.demo_requests.append(req)
+            return RunResult(
+                outcome=Outcome.SUCCEEDED, result={"status": "done", "summary": "დემო"}
+            )
         self.requests.append(req)
         ok = self.outcome == Outcome.SUCCEEDED
         return RunResult(

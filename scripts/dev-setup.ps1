@@ -61,6 +61,9 @@ if (-not (Test-Path $venvPy)) {
 & $venvPy -m pip install -e "$Backend[dev]" --progress-bar off
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 Write-Ok "backend dependencies installed"
+# Headless Chromium for demo screenshots (optional: demos work without screenshots).
+& $venvPy -m playwright install chromium --only-shell
+if ($LASTEXITCODE -ne 0) { Write-Host "  Playwright browser not installed: demos will have no screenshots" -ForegroundColor Yellow }
 
 Write-Step "Frontend dependencies"
 Push-Location $Frontend

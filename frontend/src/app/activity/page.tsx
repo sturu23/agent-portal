@@ -302,8 +302,19 @@ function Log() {
               {shown.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No events match.</p>}
               {shown.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 px-4 py-2 text-sm">
-                  <Badge variant="outline" className="shrink-0 font-mono text-[0.8125rem]">{e.type}</Badge>
-                  {e.task_id ? (
+                  {e.type === "demo.ready" ? (
+                    <Badge className="shrink-0 bg-emerald-600 text-[0.8125rem] text-white">Demo ready</Badge>
+                  ) : (
+                    <Badge variant="outline" className="shrink-0 font-mono text-[0.8125rem]">{e.type}</Badge>
+                  )}
+                  {e.type.startsWith("demo.") && (e.data as { demo_id?: number } | null)?.demo_id ? (
+                    <Link
+                      href={`/demos/${(e.data as { demo_id: number }).demo_id}`}
+                      className="min-w-0 flex-1 truncate hover:underline"
+                    >
+                      {e.message}
+                    </Link>
+                  ) : e.task_id ? (
                     <Link href={`/tasks/${e.task_id}`} className="min-w-0 flex-1 truncate hover:underline">
                       {e.message}
                     </Link>

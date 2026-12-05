@@ -48,3 +48,6 @@ Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build pha
   Check byproducts never get committed (`git_ops.NEVER_COMMIT`).
 - Pacing (`core/pacing.py`): the worker's daily limit is today's allowance from the weekly usage (nights weighted),
   capped by `daily_token_budget`. API fallback runs (`ClaudeCodeProvider(api_key=…)`) are stored with `provider=api`.
+- Demos (`core/demos.py`, `worker/demo_job.py`, `worker/previewer.py`): status-driven like the goal loop. Goal demos
+  are created where a plan becomes `completed`; screenshots come from the smoke run (`smoke.Capture`, Playwright
+  sync API in a thread). Live previews run in the worker, even while it is paused.

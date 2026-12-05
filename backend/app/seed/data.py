@@ -224,6 +224,14 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6, "triage": True},
     # Smoke check (autonomy 3): after a goal's tasks are merged, start the app and probe it.
     "smoke": {"enabled": True, "startup_timeout_s": 90, "probe_timeout_s": 20, "max_probes": 25},
+    # Demo checkpoints: when a milestone or goal is done, a demo (Georgian summary by Haiku,
+    # screenshots / API examples from the smoke run, results) and a live preview on request.
+    "demos": {
+        "enabled": True,
+        "max_screenshots": 6,
+        "summary_max_words": 150,
+        "preview_minutes": 30,
+    },
     # Pacing (autonomy 4): today's token allowance spreads the weekly Claude Pro usage over
     # the days until the reset; night hours (local) count `night_weight` times. The daily
     # cap in `budgets` stays the upper safety limit.

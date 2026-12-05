@@ -27,6 +27,7 @@ from app.db.enums import (
     AccountStatus,
     ApprovalKind,
     ApprovalStatus,
+    DemoStatus,
     MilestoneStatus,
     PlanStatus,
     ProjectStatus,
@@ -357,3 +358,42 @@ class Plan(Base):
     verification: Mapped[JsonDict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Demo(Base):
+    """A demo checkpoint: what a finished milestone or goal built, for me to look at."""
+
+    __tablename__ = "demos"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), index=True
+    )
+    plan_id: Mapped[int | None] = mapped_column(
+        ForeignKey("plans.id", ondelete="SET NULL"), index=True
+    )
+    milestone_id: Mapped[int | None] = mapped_column(
+        ForeignKey("milestones.id", ondelete="SET NULL")
+    )
+    kind: Mapped[str] = mapped_column(String(16))  # goal | milestone
+    title: Mapped[str] = mapped_column(String(300))
+    status: Mapped[DemoStatus] = mapped_column(str_enum(DemoStatus, 16))
+    round: Mapped[int] = mapped_column(SmallInteger, default=0)  # plan.rounds when created
+    summary: Mapped[str | None] = mapped_column(Text)  # Georgian, written by Haiku
+    summary_error: Mapped[str | None] = mapped_column(Text)
+    # {dir, screenshots: [{app, path, file, title}], endpoints: [...], examples: [...], notes}
+    capture: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
+    # {tasks: [{id, title, checks: [{name, passed, note}]}], smoke: str | None}
+    results: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
+    # {state: requested|starting|running|stop_requested|stopped|failed, url, expires_at, ...}
+    preview: Mapped[JsonDict] = mapped_column(JSONB, default=dict)
+    feedback: Mapped[str | None] = mapped_column(Text)
+    # queued | processing | done | rejected | failed
+    feedback_state: Mapped[str | None] = mapped_column(String(16))
+    feedback_result: Mapped[JsonDict | None] = mapped_column(JSONB)
+    feedback_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ready_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+    __table_args__ = (Index("ix_demos_status", "status"),)

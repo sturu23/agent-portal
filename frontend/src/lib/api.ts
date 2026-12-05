@@ -28,6 +28,28 @@ export type ActivityOverview = Schemas["ActivityOverview"];
 export type AgentActivity = Schemas["AgentActivity"];
 export type PipelineTask = Schemas["PipelineTask"];
 export type LiveStepFrame = Schemas["LiveStepFrame"];
+export type Demo = Schemas["DemoOut"];
+
+/** Shapes of the JSON fields of a demo (built by the backend, see app/core/demos.py). */
+export type DemoScreenshot = { app: string; path: string; file: string; title?: string };
+export type DemoEndpoint = { app: string; method: string; path: string; summary?: string };
+export type DemoExample = {
+  app: string;
+  method: string;
+  path: string;
+  status: number;
+  content_type?: string;
+  body: string;
+};
+export type DemoCheck = { name: string; kind: "check" | "test"; passed: boolean; note?: string };
+export type DemoTaskResult = { id: number; title: string; agent?: string | null; checks: DemoCheck[] };
+export type DemoPreview = {
+  state?: "requested" | "starting" | "running" | "stop_requested" | "stopped" | "failed";
+  url?: string | null;
+  expires_at?: string;
+  error?: string;
+  stopped_reason?: string;
+};
 
 /** Shape of `Plan.plan` (the CTO's JSON; validated by the backend). */
 export type PlanTask = {
@@ -190,6 +212,22 @@ export const api = {
         "/api/approvals/approve-all",
         json("POST", { kind, project_id: projectId ?? null }),
       ),
+  },
+  demos: {
+    list: (params: { project_id?: number; plan_id?: number } = {}) => {
+      const q = new URLSearchParams();
+      Object.entries(params).forEach(([k, v]) => v != null && q.set(k, String(v)));
+      return request<Demo[]>(`/api/demos?${q}`);
+    },
+    get: (id: number) => request<Demo>(`/api/demos/${id}`),
+    counts: () => request<{ unseen: number }>("/api/demos/counts"),
+    seen: (id: number) => request<Demo>(`/api/demos/${id}/seen`, { method: "POST" }),
+    feedback: (id: number, text: string) =>
+      request<Demo>(`/api/demos/${id}/feedback`, json("POST", { text })),
+    preview: (id: number) => request<Demo>(`/api/demos/${id}/preview`, { method: "POST" }),
+    stopPreview: (id: number) => request<Demo>(`/api/demos/${id}/preview/stop`, { method: "POST" }),
+    screenshotUrl: (id: number, file: string) =>
+      `${API_URL}/api/demos/${id}/screenshots/${encodeURIComponent(file)}`,
   },
   worker: {
     status: () => request<WorkerStatus>("/api/worker"),

@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   Pause,
   Play,
+  Presentation,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
@@ -32,6 +33,7 @@ const NAV = [
   { href: "/tasks", label: "Tasks", icon: CheckSquare },
   { href: "/activity", label: "Activity", icon: Activity },
   { href: "/approvals", label: "Approvals", icon: Inbox },
+  { href: "/demos", label: "Demos", icon: Presentation },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/accounts", label: "Accounts", icon: KeyRound },
@@ -164,6 +166,12 @@ function NavLinks({ pathname }: { pathname: string | null }) {
     refetchInterval: 30_000,
   });
   const waiting = pending.data?.length ?? 0;
+  const demoCounts = useQuery({
+    queryKey: ["demos", "counts"],
+    queryFn: api.demos.counts,
+    refetchInterval: 30_000,
+  });
+  const newDemos = demoCounts.data?.unseen ?? 0;
   return (
     <>
       {NAV.map(({ href, label, icon: Icon }) => {
@@ -184,6 +192,14 @@ function NavLinks({ pathname }: { pathname: string | null }) {
             {href === "/approvals" && waiting > 0 && (
               <span className="ml-auto rounded-full bg-amber-500/20 px-1.5 text-[0.8125rem] font-medium text-amber-300">
                 {waiting}
+              </span>
+            )}
+            {href === "/demos" && newDemos > 0 && (
+              <span
+                className="ml-auto rounded-full bg-emerald-500/20 px-1.5 text-[0.8125rem] font-medium text-emerald-300"
+                title={`${newDemos} new demo${newDemos > 1 ? "s" : ""}`}
+              >
+                {newDemos}
               </span>
             )}
           </Link>

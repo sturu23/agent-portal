@@ -31,7 +31,7 @@ from typing import Any
 
 import httpx
 
-from app.core import envs
+from app.core import envs, screenshots
 from app.core.checks import PYTHON
 from app.core.proc import EOF, StreamProc
 
@@ -98,9 +98,39 @@ class AppResult:
 
 
 @dataclass
+class Capture:
+    """Demo material gathered while the smoke check runs (autonomy: demo checkpoints).
+
+    Backends: the endpoint list of the OpenAPI document and one example response per probed
+    route. Frontends: screenshots of the pages that passed (Playwright, `screenshots.shoot`).
+    """
+
+    dir: Path
+    max_screenshots: int = 6
+    screenshots: list[dict[str, Any]] = field(default_factory=list)  # app, path, file, title
+    endpoints: list[dict[str, Any]] = field(default_factory=list)  # app, method, path, summary
+    examples: list[dict[str, Any]] = field(default_factory=list)  # app, path, status, body …
+    notes: list[str] = field(default_factory=list)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "dir": str(self.dir),
+            "screenshots": self.screenshots,
+            "endpoints": self.endpoints,
+            "examples": self.examples,
+            "notes": self.notes,
+        }
+
+
+MAX_ENDPOINTS = 60
+EXAMPLE_CHARS = 700
+
+
+@dataclass
 class SmokeReport:
     apps: list[AppResult] = field(default_factory=list)
     skipped: str = ""  # why nothing ran (no app found, environment error, ...)
+    capture: Capture | None = None
 
     @property
     def ran(self) -> bool:
@@ -289,28 +319,108 @@ def free_port() -> int:
         return int(s.getsockname()[1])
 
 
-async def _discover(client: httpx.AsyncClient, limit: int) -> list[str]:
+def _body_excerpt(r: httpx.Response) -> str:
+    ctype = r.headers.get("content-type", "")
+    if "json" in ctype:
+        with contextlib.suppress(ValueError):
+            return json.dumps(r.json(), ensure_ascii=False, indent=1)[:EXAMPLE_CHARS]
+    return r.text[:EXAMPLE_CHARS]
+
+
+async def _discover(
+    client: httpx.AsyncClient, limit: int, app: App | None = None, capture: Capture | None = None
+) -> list[str]:
     """GET routes without path parameters from the app's OpenAPI document."""
     try:
         paths = (await client.get("/openapi.json")).json().get("paths") or {}
     except (httpx.HTTPError, ValueError, AttributeError):
         return ["/"]
+    if capture is not None and app is not None and isinstance(paths, dict):
+        for p, ops in sorted(paths.items()):
+            for method, op in (ops or {}).items():
+                if len(capture.endpoints) >= MAX_ENDPOINTS or not isinstance(op, dict):
+                    continue
+                capture.endpoints.append(
+                    {
+                        "app": app.name,
+                        "method": method.upper(),
+                        "path": p,
+                        "summary": str(op.get("summary") or "")[:120],
+                    }
+                )
     found = sorted(p for p, ops in paths.items() if "get" in ops and "{" not in p)
     return found[:limit] or ["/"]
 
 
-async def _probe(client: httpx.AsyncClient, path: str, kind: str) -> ProbeResult:
+async def _probe(
+    client: httpx.AsyncClient, path: str, kind: str
+) -> tuple[ProbeResult, httpx.Response | None]:
     try:
         r = await client.get(path)
     except httpx.HTTPError as e:
-        return ProbeResult(path, None, False, f"{type(e).__name__} {e}"[:120])
+        return ProbeResult(path, None, False, f"{type(e).__name__} {e}"[:120]), None
     if kind == FRONTEND:
         if r.status_code >= 400:
-            return ProbeResult(path, r.status_code, False)
+            return ProbeResult(path, r.status_code, False), r
         if any(m in r.text[:300_000] for m in ERROR_MARKERS):
-            return ProbeResult(path, r.status_code, False, "error page")
-        return ProbeResult(path, r.status_code, True)
-    return ProbeResult(path, r.status_code, r.status_code < 500)
+            return ProbeResult(path, r.status_code, False, "error page"), r
+        return ProbeResult(path, r.status_code, True), r
+    return ProbeResult(path, r.status_code, r.status_code < 500), r
+
+
+class LiveApp:
+    """One started app: a process on a free 127.0.0.1 port plus its log tail."""
+
+    def __init__(self, app: App, base_env: dict[str, str], python: str) -> None:
+        self.app = app
+        self.port = free_port()
+        args = [python if a == PYTHON else a.replace("{port}", str(self.port)) for a in app.args]
+        env = {**base_env, **app.env, "PORT": str(self.port)}
+        self.proc = StreamProc(args, cwd=app.cwd, env=env)
+        self.log: deque[str] = deque(maxlen=LOG_LINES)
+        self._drain: asyncio.Task[None] | None = None
+
+    @property
+    def base_url(self) -> str:
+        return f"http://{HOST}:{self.port}"
+
+    async def _drain_log(self) -> None:
+        while (line := await self.proc.next_line(1.0)) is not EOF:
+            if isinstance(line, str) and line:
+                self.log.append(line)
+
+    def tail(self) -> str:
+        return "\n".join([*self.log, *self.proc.stderr_tail.splitlines()[-LOG_LINES:]])[-2500:]
+
+    async def start(self, client: httpx.AsyncClient, startup_timeout_s: float) -> str | None:
+        """Start and wait for any HTTP answer on the ready path. Returns an error or None."""
+        try:
+            await self.proc.start()
+        except OSError as e:
+            return f"cannot start: {e}"
+        self._drain = asyncio.create_task(self._drain_log())
+        deadline = time.monotonic() + startup_timeout_s
+        while True:
+            if self.proc.proc is not None and self.proc.proc.poll() is not None:
+                await asyncio.wait({self._drain}, timeout=2)  # let the log readers finish
+                await asyncio.sleep(0.2)
+                return f"exited with code {self.proc.proc.returncode}"
+            try:
+                await client.get(self.app.ready_path)
+                return None  # any HTTP answer: the server is up
+            except httpx.HTTPError:
+                if time.monotonic() > deadline:
+                    return f"no answer after {startup_timeout_s:g}s"
+                await asyncio.sleep(0.5)
+
+    async def stop(self) -> None:
+        await asyncio.to_thread(self.proc.kill_tree)
+        if self._drain is not None:
+            self._drain.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._drain
+        with contextlib.suppress(Exception):
+            await self.proc.wait(5)
 
 
 async def run_app(
@@ -321,70 +431,62 @@ async def run_app(
     startup_timeout_s: float = 90,
     probe_timeout_s: float = 20,
     max_probes: int = 25,
+    capture: Capture | None = None,
 ) -> AppResult:
-    port = free_port()
-    args = [python if a == PYTHON else a.replace("{port}", str(port)) for a in app.args]
-    env = {**base_env, **app.env, "PORT": str(port)}
-    proc = StreamProc(args, cwd=app.cwd, env=env)
-    log: deque[str] = deque(maxlen=LOG_LINES)
-
-    async def drain() -> None:
-        while (line := await proc.next_line(1.0)) is not EOF:
-            if isinstance(line, str) and line:
-                log.append(line)
-
-    def tail() -> str:
-        return "\n".join([*log, *proc.stderr_tail.splitlines()[-LOG_LINES:]])[-2500:]
-
+    live = LiveApp(app, base_env, python)
     try:
-        await proc.start()
-    except OSError as e:
-        return AppResult(app, False, error=f"cannot start: {e}")
-    drain_task = asyncio.create_task(drain())
-    try:
-        async with httpx.AsyncClient(
-            base_url=f"http://{HOST}:{port}", timeout=probe_timeout_s
-        ) as client:
-            deadline = time.monotonic() + startup_timeout_s
-            while True:
-                if proc.proc is not None and proc.proc.poll() is not None:
-                    await asyncio.wait({drain_task}, timeout=2)  # let the log readers finish
-                    await asyncio.sleep(0.2)
-                    return AppResult(
-                        app,
-                        False,
-                        error=f"exited with code {proc.proc.returncode}",
-                        log_tail=tail(),
+        async with httpx.AsyncClient(base_url=live.base_url, timeout=probe_timeout_s) as client:
+            error = await live.start(client, startup_timeout_s)
+            if error is not None:
+                return AppResult(app, False, error=error, log_tail=live.tail())
+            paths = (
+                app.probes
+                if app.probes is not None
+                else await _discover(client, max_probes, app, capture)
+            )
+            probes = []
+            for p in paths[:max_probes]:
+                res, resp = await _probe(client, p, app.kind)
+                probes.append(res)
+                if capture is not None and resp is not None and app.kind == BACKEND:
+                    capture.examples.append(
+                        {
+                            "app": app.name,
+                            "method": "GET",
+                            "path": p,
+                            "status": resp.status_code,
+                            "content_type": resp.headers.get("content-type", "")[:80],
+                            "body": _body_excerpt(resp),
+                        }
                     )
-                try:
-                    await client.get(app.ready_path)
-                    break  # any HTTP answer: the server is up
-                except httpx.HTTPError:
-                    if time.monotonic() > deadline:
-                        return AppResult(
-                            app,
-                            False,
-                            error=f"no answer after {startup_timeout_s:g}s",
-                            log_tail=tail(),
-                        )
-                    await asyncio.sleep(0.5)
-            paths = app.probes if app.probes is not None else await _discover(client, max_probes)
-            probes = [await _probe(client, p, app.kind) for p in paths[:max_probes]]
+            if capture is not None and app.kind == FRONTEND:
+                await _screenshots(live, [p.path for p in probes if p.ok], capture)
             return AppResult(
-                app, True, probes, log_tail="" if all(p.ok for p in probes) else tail()
+                app, True, probes, log_tail="" if all(p.ok for p in probes) else live.tail()
             )
     finally:
-        await asyncio.to_thread(proc.kill_tree)
-        drain_task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await drain_task
-        with contextlib.suppress(Exception):
-            await proc.wait(5)
+        await live.stop()
 
 
-async def run(apps: list[App], env: envs.Env, cfg: dict[str, Any]) -> SmokeReport:
+async def _screenshots(live: LiveApp, paths: list[str], capture: Capture) -> None:
+    left = capture.max_screenshots - len(capture.screenshots)
+    if left <= 0 or not paths:
+        return
+    capture.dir.mkdir(parents=True, exist_ok=True)
+    prefix = re.sub(r"[^a-z0-9]+", "-", live.app.name.lower()).strip("-") or "app"
+    shots, note = await asyncio.to_thread(
+        screenshots.shoot, live.base_url, paths[:left], capture.dir, prefix
+    )
+    capture.screenshots += [{"app": live.app.name, **s} for s in shots]
+    if note:
+        capture.notes.append(f"{live.app.name}: {note}")
+
+
+async def run(
+    apps: list[App], env: envs.Env, cfg: dict[str, Any], capture: Capture | None = None
+) -> SmokeReport:
     base = {**os.environ, **env.vars}
-    report = SmokeReport()
+    report = SmokeReport(capture=capture)
     for app in apps:
         report.apps.append(
             await run_app(
@@ -394,6 +496,7 @@ async def run(apps: list[App], env: envs.Env, cfg: dict[str, Any]) -> SmokeRepor
                 startup_timeout_s=float(cfg.get("startup_timeout_s") or 90),
                 probe_timeout_s=float(cfg.get("probe_timeout_s") or 20),
                 max_probes=int(cfg.get("max_probes") or 25),
+                capture=capture,
             )
         )
     return report

@@ -54,9 +54,11 @@ async def start(
     message: str,
     event: str,
     data: dict[str, Any] | None = None,
+    model: str | None = None,
 ) -> Job:
-    """Create the run (and its `run.started`-style event). The caller commits."""
-    model = cto.default_model
+    """Create the run (and its `run.started`-style event). The caller commits.
+    `model`: another model than the CTO's (e.g. the helper model for demo summaries)."""
+    model = model or cto.default_model
     now = datetime.now(UTC)
     timeout = min(cto.timeout_s, MAX_TIMEOUT_S)
     account = await usage.claude_account(session)

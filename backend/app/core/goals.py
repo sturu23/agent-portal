@@ -13,7 +13,7 @@ from typing import Any
 from sqlalchemy import exists, not_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core import approvals, planning, smoke
+from app.core import approvals, demos, planning, smoke
 from app.core.events import emit
 from app.core.settings_store import get_setting
 from app.db.enums import (
@@ -131,6 +131,7 @@ async def mark_ready(session: AsyncSession) -> list[int]:
                 message=f"Plan #{plan.id} finished (verification is off)",
                 data={"plan_id": plan.id},
             )
+            await demos.goal_completed(session, plan)
         moved.append(plan.id)
     return moved
 
@@ -156,6 +157,7 @@ async def after_smoke(
     cfg = await get_setting(session, "goals")
     v = dict(plan.verification or {})
     v["smoke"] = report.text() if report.ran else None  # "not run" is only an event
+    v["capture"] = report.capture.to_json() if report.capture is not None else None
     plan.verification = v
     if report.ran and not report.passed:
         emit(
@@ -201,6 +203,7 @@ async def after_smoke(
         plan.status = P.VERIFYING
     else:
         plan.status, plan.decided_at = P.COMPLETED, datetime.now(UTC)
+        await demos.goal_completed(session, plan)
 
 
 async def verifying_plans(session: AsyncSession) -> list[int]:
@@ -323,7 +326,7 @@ async def apply_verdict(
     gaps = [str(g)[:300] for g in result.get("gaps") or []][:10]
     old = plan.verification or {}
     plan.verification = {
-        **{k: v for k, v in old.items() if k == "smoke"},
+        **{k: v for k, v in old.items() if k in ("smoke", "capture")},
         "verdict": verdict,
         "summary": str(result.get("summary") or "")[:1000],
         "gaps": gaps,
@@ -343,6 +346,7 @@ async def apply_verdict(
             message=f"Goal of plan #{plan.id} is met: {plan.verification['summary'][:200]}",
             data={"plan_id": plan.id, "rounds": plan.rounds},
         )
+        await demos.goal_completed(session, plan)
         return
     if verdict == "needs_human":
         question = str(result.get("question") or result.get("summary") or "needs a decision")
@@ -415,6 +419,7 @@ async def on_decision(
             message=f"Plan #{plan.id} accepted as complete",
             data={"plan_id": plan.id},
         )
+        await demos.goal_completed(session, plan)
         return
     v = dict(plan.verification or {})
     v.update(note=note or "", attempts=0)

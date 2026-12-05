@@ -5,6 +5,7 @@ import { Check, CircleCheck, CircleX, Clock, Loader2, RotateCcw, Sparkles, X } f
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { DemoCard } from "@/components/demo-view";
 import { ErrorBox } from "@/components/page";
 import { ModelBadge, StatusBadge } from "@/components/task-bits";
 import { Badge } from "@/components/ui/badge";
@@ -156,12 +157,31 @@ function PlanReview({ plan }: { plan: Plan }) {
             </div>
           </div>
         )}
+        <PlanDemos plan={plan} />
         {plan.feedback && plan.status === "rejected" && (
           <p className="text-xs text-muted-foreground">Your note: {plan.feedback}</p>
         )}
         <p className="text-xs text-muted-foreground">Created {timeAgo(plan.created_at)}</p>
       </CardContent>
     </Card>
+  );
+}
+
+/** Demo cards of a plan (its milestones and the goal), newest first. */
+function PlanDemos({ plan }: { plan: Plan }) {
+  const demos = useQuery({
+    queryKey: ["demos", "list", { plan_id: plan.id }],
+    queryFn: () => api.demos.list({ plan_id: plan.id }),
+    enabled: ["approved", "smoke", "verifying", "completed", "needs_input"].includes(plan.status),
+  });
+  if (!demos.data?.length) return null;
+  return (
+    <div className="space-y-2">
+      <h4 className="text-sm font-semibold">Demos</h4>
+      {demos.data.map((d) => (
+        <DemoCard key={d.id} demo={d} />
+      ))}
+    </div>
   );
 }
 

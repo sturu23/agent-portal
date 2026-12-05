@@ -23,6 +23,8 @@ const DESCRIPTIONS: Record<string, string> = {
     "Smoke check after a goal's tasks are merged: QA starts the app (FastAPI / Next.js / Vite, or project config) and probes its routes. No tokens. Failures create fix tasks.",
   goals:
     "Goal loop: when all tasks of a plan are done the CTO checks the goal and completes it or adds follow-up tasks (max rounds, max tasks per round).",
+  demos:
+    "Demo checkpoints after each finished milestone and goal: screenshots (Playwright, from the smoke run), Georgian summary (Haiku, max words), live preview time limit in minutes.",
   pacing:
     "Today's token allowance follows the weekly Claude limit: the tokens left up to the 7-day pause % are spread over the days until the reset, night hours (local) count night_weight times. The daily budget stays the upper limit.",
   api_fallback:

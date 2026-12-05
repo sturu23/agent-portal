@@ -14,6 +14,7 @@ import { api, type Project } from "@/lib/api";
 type Config = {
   approvals?: { approve_plan?: boolean; approve_merge?: boolean };
   checks?: { name: string; cmd: string; cwd?: string }[];
+  demo?: { pause_after_demo?: boolean };
   [k: string]: unknown;
 };
 
@@ -40,12 +41,14 @@ export function PipelineSettings({ project }: { project: Project }) {
   const [plan, setPlan] = useState(config.approvals?.approve_plan ?? true);
   const [merge, setMerge] = useState(config.approvals?.approve_merge ?? true);
   const [checks, setChecks] = useState(checksToText(config.checks));
+  const [pauseAfterDemo, setPauseAfterDemo] = useState(config.demo?.pause_after_demo ?? false);
 
   const save = useMutation({
     mutationFn: () => {
       const next: Config = {
         ...config,
         approvals: { ...config.approvals, approve_plan: plan, approve_merge: merge },
+        demo: { ...config.demo, pause_after_demo: pauseAfterDemo },
       };
       const parsed = textToChecks(checks);
       if (parsed) next.checks = parsed;
@@ -73,6 +76,12 @@ export function PipelineSettings({ project }: { project: Project }) {
           <Switch checked={merge} onCheckedChange={setMerge} id="gate-merge" />
           <Label htmlFor="gate-merge">
             I approve each merge into the default branch (off = merge automatically after review)
+          </Label>
+        </div>
+        <div className="flex items-center gap-3">
+          <Switch checked={pauseAfterDemo} onCheckedChange={setPauseAfterDemo} id="demo-pause" />
+          <Label htmlFor="demo-pause">
+            Pause after demo until I give feedback (the project waits after each milestone / goal demo)
           </Label>
         </div>
         <div className="space-y-1.5">
