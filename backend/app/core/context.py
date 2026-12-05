@@ -22,8 +22,10 @@ def approx_tokens(text: str) -> int:
 
 def commands_note(commands: list[str]) -> str:
     return (
-        f"\nShell: you may run only these commands: {', '.join(commands)}. Before you "
-        "finish, run the tests and lint for what you changed and fix failures in this run."
+        f"\nShell: you may run only these commands: {', '.join(commands)}. Run only the "
+        "tests for your change: `portal-test tests/test_x.py::test_name` (test files or "
+        "tests, never the whole suite; you see the last 40 lines). Do not install packages "
+        "or run lint: the portal runs all checks after you finish."
     )
 
 

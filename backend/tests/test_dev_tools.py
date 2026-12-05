@@ -53,13 +53,13 @@ def test_without_commands_drops_bash():
     assert dt.disallowed == list(dev_tools.DENY_RULES)
 
 
-def test_default_setting_is_valid_and_covers_the_agreed_commands():
+def test_default_setting_allows_only_specific_tests_and_builds():
     cfg = DEFAULT_SETTINGS["dev_commands"]
     dev_tools.validate(cfg)
-    for cmd in ("pytest", "python -m pytest", "ruff", "mypy", "npm test", "npm run build"):
-        assert cmd in cfg["prefix"]
-    assert "pip install -r requirements.txt" in cfg["exact"]
-    assert "pip install" not in cfg["prefix"]  # never arbitrary packages
+    assert cfg["prefix"] == ["portal-test", "npm run build"] and cfg["exact"] == []
+    # no installs, no lint, no whole suite: the checks run everything after the run
+    for gone in ("pytest", "ruff", "mypy", "npm test", "npm run lint"):
+        assert gone not in cfg["prefix"]
 
 
 @pytest.mark.parametrize(
@@ -89,6 +89,7 @@ def test_task_prompt_lists_commands_only_when_given():
     project = Project(name="Shop")
     prompt, _ = build_task_prompt(task, project, "task/7", ["pytest", "ruff"])
     assert "only these commands: pytest, ruff" in prompt
-    assert "fix failures in this run" in prompt
+    assert "portal-test tests/test_x.py::test_name" in prompt and "never the whole suite" in prompt
+    assert "Do not install packages or run lint" in prompt
     prompt, _ = build_task_prompt(task, project, "task/7")
     assert "Shell:" not in prompt

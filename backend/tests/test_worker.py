@@ -1,4 +1,5 @@
 import asyncio
+import os
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
@@ -122,12 +123,13 @@ async def test_developer_gets_allowlisted_commands_in_the_project_env(
 
     req = provider.requests[0]
     assert "Bash" in req.tools and "Bash" not in req.allowed_tools
-    assert "Bash(pytest *)" in req.allowed_tools and "Read" in req.allowed_tools
-    assert "Bash(pip install -r requirements.txt)" in req.allowed_tools
-    assert "Bash(pip install *)" not in req.allowed_tools
+    assert "Bash(portal-test *)" in req.allowed_tools and "Read" in req.allowed_tools
+    assert not [r for r in req.allowed_tools if "pip" in r or "ruff" in r or "pytest" in r]
     assert req.disallowed_tools == list(dev_tools.DENY_RULES)
-    assert req.env == {"PATH": "venv-bin", "VIRTUAL_ENV": "v"}
-    assert "Shell: you may run only these commands: pytest," in req.prompt
+    bin_dir, rest = req.env["PATH"].split(os.pathsep, 1)
+    assert rest == "venv-bin" and (Path(bin_dir) / "portal-test").is_file()
+    assert req.env["VIRTUAL_ENV"] == "v"
+    assert "Shell: you may run only these commands: portal-test," in req.prompt
     assert seen["slug"] == "shop" and Path(seen["worktree"]).name == f"task-{tid}"
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.CHECKS

@@ -12,7 +12,7 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 4  # v4: the CTO never plans test/lint/run-the-app-only tasks
+SEED_PROMPT_VERSION = 5  # v5: builders run only their own tests (portal-test), no lint
 
 # Claude Code tool names. Developer agents additionally get Bash limited to the
 # `dev_commands` setting (see app.core.dev_tools).
@@ -204,19 +204,10 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "dev_commands": {
         "enabled": True,
         "agents": ["backend_dev", "frontend_dev", "qa", "devops"],
-        "prefix": [
-            "pytest",
-            "python -m pytest",
-            "ruff",
-            "python -m ruff",
-            "mypy",
-            "python -m mypy",
-            "npm test",
-            "npm run test",
-            "npm run lint",
-            "npm run build",
-        ],
-        "exact": ["pip install -r requirements.txt", "python -m pip install -r requirements.txt"],
+        # Only specific tests (`portal-test file::test`, last 40 lines) and builds; no
+        # installs, no lint, no whole suite: the checks run everything after the run.
+        "prefix": ["portal-test", "npm run build"],
+        "exact": [],
     },
     # Goal loop (autonomy 2a): when all tasks of a plan are closed, the CTO checks the goal
     # against what was built and either completes it or creates follow-up tasks.

@@ -12,7 +12,9 @@ This is a guard against stray commands, not a sandbox: `pytest` / `npm test` run
 code, which the agent can edit.
 """
 
+import sys
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 from app.core.errors import Invalid
@@ -62,6 +64,27 @@ def without_commands(dt: DevTools) -> DevTools:
     tools = [t for t in dt.tools if t != BASH]
     allowed = [t for t in dt.allowed if not t.startswith(f"{BASH}(")]
     return DevTools(tools=tools, allowed=allowed, disallowed=dt.disallowed)
+
+
+WRAPPER = Path(__file__).with_name("portal_test.py")
+
+
+def install_wrapper(bin_dir: Path) -> Path:
+    """Write the `portal-test` launchers (sh for the CLI's Bash, .cmd for Windows) into
+    `bin_dir`; put it first on the run's PATH. The launcher runs `portal_test.py` with the
+    portal's Python; the tests themselves use the project's Python / npm from PATH."""
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    py, script = Path(sys.executable).as_posix(), WRAPPER.as_posix()
+    files = {
+        "portal-test": f'#!/bin/sh\nexec "{py}" "{script}" "$@"\n',
+        "portal-test.cmd": f'@"{Path(sys.executable)}" "{WRAPPER}" %*\r\n',
+    }
+    for name, text in files.items():
+        path = bin_dir / name
+        if not path.exists() or path.read_text(encoding="utf-8") != text:
+            path.write_text(text, encoding="utf-8", newline="")
+            path.chmod(0o755)
+    return bin_dir
 
 
 def validate(cfg: dict[str, Any]) -> None:

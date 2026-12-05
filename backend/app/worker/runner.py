@@ -7,6 +7,7 @@ checks → review → my approval → merge). No changes at all → `done` direc
 import asyncio
 import contextlib
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
@@ -290,7 +291,9 @@ async def prepare_commands(sm: async_sessionmaker[AsyncSession], c: Claim) -> No
         env = await envs.prepare(
             get_settings().env_root_path(), c.project_slug, c.worktree.path, tools
         )
-        req.env = {**req.env, **env.vars}
+        bin_dir = dev_tools.install_wrapper(get_settings().env_root_path() / "_portal_bin")
+        path = env.vars.get("PATH") or os.environ.get("PATH", "")
+        req.env = {**req.env, **env.vars, "PATH": str(bin_dir) + os.pathsep + path}
         return
     except (envs.EnvError, OSError) as e:
         error = str(e)
