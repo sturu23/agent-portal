@@ -33,7 +33,7 @@ class FakeProvider:
     complexity: int = 3
     cost_is_equivalent: bool = True  # False: behaves like the API fallback provider
     denials: list[str] = field(default_factory=list)  # tools / commands the CLI refused
-    # Review runs: verdicts handed out in order (then "approved").
+    # Review runs: verdicts handed out in order (then "approved"); "notes" = approved with notes.
     verdicts: list[str] = field(default_factory=list)
     requests: list[RunRequest] = field(default_factory=list)  # developer runs
     helper_requests: list[RunRequest] = field(default_factory=list)
@@ -50,6 +50,7 @@ class FakeProvider:
             self.review_requests.append(req)
             verdict = self.verdicts.pop(0) if self.verdicts else "approved"
             notes = [] if verdict == "approved" else ["hello.txt:1 say hello properly"]
+            verdict = "approved" if verdict == "notes" else verdict
             review = {"status": verdict, "summary": f"{verdict}!", "notes": notes}
             return RunResult(
                 outcome=Outcome.SUCCEEDED,

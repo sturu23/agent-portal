@@ -175,8 +175,11 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
    `pyproject.toml`, `package.json` or the lock file changed. An install failure blocks the
    task as an *environment error* for you; it is never sent to the agent. Fix it, then press
    **Resume checks**.
-6. **Review**: the reviewer sees only the diff and the acceptance criteria. Rejections go back to
-   the developer with short notes; after 2 rounds the task is blocked for your decision.
+6. **Review**: the reviewer sees the diff, the acceptance criteria and the list of changed files
+   (its only tool is Read, for those files). Tasks with complexity ≤ 2
+   (`pipeline.cheap_review_max_complexity`) are reviewed by Haiku. Minor issues are approved with
+   notes; only bugs, unmet criteria, missing tests or security problems are rejected and go back to
+   the developer; after 2 rounds the task is blocked for your decision.
 7. **Smoke check** (no tokens): when every task of a plan is merged, QA starts the finished
    app in a throwaway checkout of `main` (FastAPI via uvicorn, Next.js / Vite via `npm run dev`,
    on free 127.0.0.1 ports), hits every GET route without parameters / every static page and

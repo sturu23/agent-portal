@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import approvals, checks, control, envs, git_ops, usage
+from app.core import approvals, checks, control, envs, git_ops, router, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult
@@ -296,18 +296,50 @@ async def _next_reviewer(session: AsyncSession, task: Task) -> tuple[Agent, RunK
     return None
 
 
-def review_prompt(task: Task, diff: str, round_no: int, max_rounds: int, extra: str) -> str:
+REVIEW_RULES = (
+    "Judge from the diff. Read only the changed files listed, and only where the diff is not "
+    "enough. Reject only for bugs, unmet criteria, missing tests for new behavior or security "
+    "problems; for minor issues (naming, small cleanups) approve and list them in notes. "
+    "Notes: file:line + the fix."
+)
+
+
+def review_prompt(
+    task: Task,
+    diff: str,
+    round_no: int,
+    max_rounds: int,
+    extra: str,
+    files: list[str] | None = None,
+) -> str:
     criteria = "\n".join(f"- {c}" for c in task.acceptance_criteria) or "- (none given)"
     if len(diff) > REVIEW_DIFF_MAX_CHARS:
-        diff = diff[:REVIEW_DIFF_MAX_CHARS] + "\n… (diff truncated; Read files if needed)"
+        diff = diff[:REVIEW_DIFF_MAX_CHARS] + "\n… (diff truncated; Read the changed files)"
+    changed = ", ".join((files or [])[:40]) or "(none)"
     return (
         f"Review task #{task.id}: {task.title}\n\n"
         f"Acceptance criteria:\n{criteria}\n\n"
         f"Review round {round_no} of {max_rounds}. Automated checks already passed."
         + (f" {extra}" if extra else "")
-        + "\nYou may Read files in this worktree for context. Notes: file:line + the fix.\n\n"
+        + f"\n{REVIEW_RULES}\nChanged files: {changed}\n\n"
         f"Diff (task branch vs main):\n```diff\n{diff}\n```"
     )
+
+
+def review_model(agent: Agent, task: Task, kind: RunKind, pipe: dict[str, Any]) -> tuple[str, str]:
+    """Haiku reviews simple tasks (complexity ≤ `cheap_review_max_complexity`); security
+    reviews and everything else use the reviewer's own model."""
+    limit = pipe.get("cheap_review_max_complexity", 2)
+    allowed = not agent.allowed_models or router.HAIKU in agent.allowed_models
+    if (
+        kind == RunKind.REVIEW
+        and limit is not None
+        and task.complexity is not None
+        and task.complexity <= int(limit)
+        and allowed
+    ):
+        return router.HAIKU, f"complexity {task.complexity} ≤ {limit}: Haiku reviewer"
+    return agent.default_model, "reviewer default"
 
 
 async def claim_review(session: AsyncSession, task_id: int) -> runner.Claim | None:
@@ -335,7 +367,8 @@ async def claim_review(session: AsyncSession, task_id: int) -> runner.Claim | No
 
     pipe = await get_setting(session, "pipeline")
     max_rounds = int(pipe.get("max_review_rounds") or 2)
-    prompt = review_prompt(task, diff, task.review_round + 1, max_rounds, extra)
+    prompt = review_prompt(task, diff, task.review_round + 1, max_rounds, extra, files)
+    model, model_reason = review_model(agent, task, kind, pipe)
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
     account = await usage.claude_account(session)
     now = datetime.now(UTC)
@@ -346,8 +379,8 @@ async def claim_review(session: AsyncSession, task_id: int) -> runner.Claim | No
         kind=kind,
         provider="claude_code",
         account_id=account.id if account else None,
-        model=agent.default_model,
-        model_reason="reviewer default",
+        model=model,
+        model_reason=model_reason,
         status=RunStatus.RUNNING,
         context_pack_sizes={"review_prompt": (len(prompt) + 3) // 4},
         files_changed=files,
@@ -365,7 +398,7 @@ async def claim_review(session: AsyncSession, task_id: int) -> runner.Claim | No
         run_id=run.id,
         message=f"{agent.name} is reviewing task #{task.id} '{task.title}' "
         f"(round {task.review_round + 1})",
-        data={"model": agent.default_model, "kind": kind.value},
+        data={"model": model, "kind": kind.value},
     )
     await commit(session)
     return runner.Claim(
@@ -376,11 +409,11 @@ async def claim_review(session: AsyncSession, task_id: int) -> runner.Claim | No
         agent_name=agent.name,
         worktree=wt,
         request=RunRequest(
-            model=agent.default_model,
+            model=model,
             system_prompt=agent.system_prompt,
             prompt=prompt,
             cwd=wt.path,
-            tools=list(agent.allowed_tools),
+            tools=[t for t in agent.allowed_tools if t == "Read"],  # the changed files only
             max_turns=agent.max_turns,
             max_tool_calls=agent.max_tool_calls,
             timeout_s=agent.timeout_s,
@@ -440,6 +473,8 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
 
     verdict = (result.result or {}).get("status") if outcome == Outcome.SUCCEEDED else None
+    notes = [str(n) for n in (result.result or {}).get("notes") or []] if verdict else []
+    approved_notes = f" ({len(notes)} notes)" if verdict == "approved" and notes else ""
     emit(
         session,
         "review.finished",
@@ -447,9 +482,14 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
         project_id=project.id,
         task_id=task.id,
         run_id=run.id,
-        message=f"{c.agent_name} on task #{task.id}: {verdict or outcome}"
+        message=f"{c.agent_name} on task #{task.id}: {verdict or outcome}{approved_notes}"
         + (f" — {(result.result or {}).get('summary', '')[:200]}" if verdict else ""),
-        data={"verdict": verdict, "outcome": outcome.value, "tokens": result.usage.total},
+        data={
+            "verdict": verdict,
+            "outcome": outcome.value,
+            "tokens": result.usage.total,
+            "notes": notes[:20],
+        },
     )
 
     if S(task.status) == S.REVIEW:

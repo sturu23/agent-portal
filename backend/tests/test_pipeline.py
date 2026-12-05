@@ -10,11 +10,12 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import envs
+from app.core import envs, router
 from app.core.proc import run_cmd
 from app.db.enums import RunKind, TaskStatus
 from app.db.models import Agent, Approval, Event, Project, Run, Task
 from app.db.session import get_sessionmaker
+from app.worker import pipeline
 from app.worker.engine import Worker
 from tests.fakes import FakeProvider
 
@@ -87,7 +88,8 @@ async def test_happy_path_reaches_merge_approval(client, session, project_id, de
 
     req = p.review_requests[0]
     assert "+hi" in req.prompt and "- hello.txt exists" in req.prompt
-    assert "Review round 1 of 2" in req.prompt and req.tools == ["Read", "Glob", "Grep"]
+    assert "Review round 1 of 2" in req.prompt and req.tools == ["Read"]
+    assert "Changed files: hello.txt" in req.prompt and "approve and list them" in req.prompt
     assert req.max_output_tokens == 3000  # reviewer limit
     review = await session.scalar(select(Run).where(Run.kind == RunKind.REVIEW))
     assert review.result["status"] == "approved" and review.files_changed == ["hello.txt"]
@@ -238,3 +240,34 @@ async def test_check_byproducts_are_never_committed(client, session, project_id,
     assert sha is None  # nothing to commit: only byproducts changed
     files = await run_cmd(["git", "ls-tree", "-r", "--name-only", task.branch], cwd=git_repo)
     assert files.out.splitlines() == ["README.md", "hello.txt"]
+
+
+def test_review_model_uses_haiku_for_simple_tasks():
+    agent = Agent(name="reviewer", default_model=router.SONNET, allowed_models=[])
+    pipe = {"cheap_review_max_complexity": 2}
+    simple, hard = Task(complexity=2), Task(complexity=3)
+    assert pipeline.review_model(agent, simple, RunKind.REVIEW, pipe)[0] == router.HAIKU
+    assert pipeline.review_model(agent, hard, RunKind.REVIEW, pipe)[0] == router.SONNET
+    assert pipeline.review_model(agent, Task(), RunKind.REVIEW, pipe)[0] == router.SONNET
+    assert pipeline.review_model(agent, simple, RunKind.SECURITY, pipe)[0] == router.SONNET
+    off = {"cheap_review_max_complexity": None}
+    assert pipeline.review_model(agent, simple, RunKind.REVIEW, off)[0] == router.SONNET
+    agent.allowed_models = [router.SONNET]
+    assert pipeline.review_model(agent, simple, RunKind.REVIEW, pipe)[0] == router.SONNET
+
+
+async def test_simple_task_gets_haiku_and_minor_notes_approve(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    p = FakeProvider(verdicts=["notes"])
+    await _tick(p, 2)  # developer, checks
+    task = await _task_row(session, tid)
+    task.complexity = 1
+    await session.commit()
+    await _tick(p)  # reviewer
+    task = await _task_row(session, tid)
+    assert task.status == S.AWAITING_APPROVAL and task.review_round == 0
+    assert p.review_requests[0].model == router.HAIKU
+    review = await session.scalar(select(Run).where(Run.kind == RunKind.REVIEW))
+    assert review.model == router.HAIKU and "Haiku reviewer" in review.model_reason
+    ev = await session.scalar(select(Event).where(Event.type == "review.finished"))
+    assert ev.data["notes"] == ["hello.txt:1 say hello properly"] and "(1 notes)" in ev.message

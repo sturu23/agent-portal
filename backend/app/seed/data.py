@@ -12,7 +12,7 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 5  # v5: builders run only their own tests (portal-test), no lint
+SEED_PROMPT_VERSION = 6  # v6: reviewers judge from the diff, approve minor issues with notes
 
 # Claude Code tool names. Developer agents additionally get Bash limited to the
 # `dev_commands` setting (see app.core.dev_tools).
@@ -198,6 +198,8 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "provider_retry_attempts": 3,
         "provider_retry_backoff_s": [10, 60, 300],
         "check_timeout_s": 900,  # per check command
+        # Haiku reviews tasks up to this complexity (null = always the reviewer's model).
+        "cheap_review_max_complexity": 2,
     },
     # Shell commands developer agents may run in their worktree (app.core.dev_tools).
     # prefix: the command with any arguments; exact: only exactly this command line.
