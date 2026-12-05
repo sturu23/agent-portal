@@ -13,6 +13,7 @@ FEEDBACK_SOURCES = {
     "conflict": "merge conflict with main",
     "triage": "the CTO changed this task after it got stuck",
     "answer": "the project owner answered the CTO's question",
+    "stopped": "your previous run was stopped before it finished",
 }
 
 

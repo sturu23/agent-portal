@@ -663,3 +663,24 @@ async def test_max_three_developer_runs_then_triage(client, session, project_id,
     # "Run" by me: a fresh attempt with its runs again
     assert (await client.post(f"/api/tasks/{tid}/run")).status_code == 200
     assert (await _get(session, Task, tid)).dev_runs == 0
+
+
+async def test_stopped_run_keeps_its_work_and_tells_the_next_run(
+    client, session, project_id, dev_id
+):
+    tid = await _task(client, project_id, dev_id)
+    await _tick(FakeProvider(outcome=Outcome.TIMEOUT, error="timed out after 900s", result=None))
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.READY and task.feedback_kind == "stopped"
+    assert "hello.txt" in task.feedback and "timed out after 900s" in task.feedback
+    run = await session.scalar(select(Run).where(Run.task_id == tid))
+    assert run.files_changed == ["hello.txt"] and "+hi" in run.diff  # committed on the branch
+    log = await run_cmd(
+        ["git", "log", "--format=%s", "-1", task.branch], cwd=Path(task.worktree_path)
+    )
+    assert "work in progress (stopped: timeout)" in log.out
+
+    p = FakeProvider(write_file=None)
+    await _tick(p)
+    assert "stopped before it finished" in p.requests[0].prompt
+    assert (await _get(session, Task, tid)).status == TaskStatus.CHECKS  # the kept work goes on

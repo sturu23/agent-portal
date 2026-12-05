@@ -17,6 +17,8 @@ Config problems, environment errors, approval waits and my own cancels are never
 Callers commit.
 """
 
+import asyncio
+import contextlib
 from pathlib import Path
 from typing import Any
 
@@ -116,7 +118,9 @@ async def build_prompt(session: AsyncSession, task: Task) -> str:
         "Decide. `rewrite`: the brief was unclear or wrong; give a new `description` (and "
         "`acceptance_criteria`). `reassign`: wrong agent; give `agent`. `split`: too big; give "
         f"{MIN_SPLIT}-{MAX_SPLIT} `subtasks` in the plan format (keys s1, s2…, depends_on "
-        "among them, one agent run each). `escalate`: only when a human decision is needed; "
+        "among them, one agent run each; s1 continues on this task's branch with its partial "
+        "work, so make s1 finish what was started). `escalate`: only when a human decision is "
+        "needed; "
         "give `question`. `reason`: one line. Be brief."
     )
     if over_budget(task):
@@ -151,6 +155,17 @@ async def _escalate(
         message=f"Task #{task.id} '{task.title}' needs your decision: {question[:300]}",
         payload={"blocked_reason": task.blocked_reason, "question": question},
     )
+
+
+async def _keep_work(project: Project, task: Task) -> None:
+    """Commit anything still uncommitted in the task's worktree before it is removed."""
+    path = Path(task.worktree_path) if task.worktree_path else None
+    if path is None or not await asyncio.to_thread(path.is_dir):
+        return
+    wt = git_ops.Worktree(path, task.branch, project.default_branch)
+    # Not on its branch any more: nothing safe to keep.
+    with contextlib.suppress(git_ops.RepoError):
+        await git_ops.commit_all(wt, f"task #{task.id}: work in progress (before split)")
 
 
 async def _rewire_dependents(session: AsyncSession, task: Task, created: list[int]) -> None:
@@ -245,6 +260,18 @@ async def apply_decision(
             for tid in created:
                 sub = await task_core.get_task(session, tid)
                 sub.parent_task_id, sub.triage_count = task.id, 1  # pieces are not triaged again
+            if created and task.branch:
+                # The first piece continues on the stopped task's branch: its partial work
+                # (committed when the run was stopped) is not thrown away.
+                await _keep_work(project, task)
+                first = await task_core.get_task(session, created[0])
+                first.branch = task.branch
+                first.feedback_kind = "stopped"
+                first.feedback = (
+                    f"This task continues task #{task.id} ('{task.title}'), split by the CTO. "
+                    "Its partial work is already on this branch: keep what fits this task, "
+                    "finish only what is left."
+                )
             if not created:
                 decision = "escalate"
                 result = {"question": "the CTO's split only repeated existing tasks"}

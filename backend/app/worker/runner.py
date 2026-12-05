@@ -43,6 +43,7 @@ from app.db.enums import (
     Risk,
     RunKind,
     RunStatus,
+    StepType,
     TaskStatus,
 )
 from app.db.models import Agent, Project, Run, RunStep, Task
@@ -599,6 +600,29 @@ def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
     return outcome, error
 
 
+STOPPED = frozenset({Outcome.BUDGET, Outcome.LIMIT, Outcome.TIMEOUT})
+
+
+async def resume_note(
+    session: AsyncSession, run_id: int, error: str | None, files: list[str]
+) -> str:
+    """For the run after a stopped one: what is already done, so it doesn't start over."""
+    last = await session.scalar(
+        select(RunStep.output_excerpt)
+        .where(RunStep.run_id == run_id, RunStep.type == StepType.TEXT)
+        .order_by(RunStep.seq.desc())
+        .limit(1)
+    )
+    names = ", ".join(files[:12]) or "none yet"
+    return (
+        f"Your previous run was stopped before it finished ({error or 'stopped'}). Its work is "
+        f"committed on this branch (files changed vs main: {names}). Continue from there: "
+        "check only what is left against the acceptance criteria, then finish. Do not re-read "
+        "files you don't need or redo finished work."
+        + (f"\nIts last note: {last[:400]}" if last else "")
+    )
+
+
 async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     run = await session.get(Run, c.run_id, with_for_update=True)
     task = await session.get(Task, c.task_id, with_for_update=True)
@@ -615,6 +639,18 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
             run.diff, run.files_changed = await git_ops.branch_diff(c.worktree)
         except git_ops.RepoError as e:
             outcome, error = Outcome.AGENT_BLOCKED, f"could not commit the agent's work: {e}"
+    elif outcome in STOPPED:
+        # Stopped mid-work (budget, rounds, time): keep the work on the branch and tell the
+        # next run (or the triage split) where it stands, instead of starting blind.
+        try:
+            await git_ops.commit_all(
+                c.worktree, f"task #{task.id}: work in progress (stopped: {outcome})"
+            )
+            run.diff, run.files_changed = await git_ops.branch_diff(c.worktree)
+        except git_ops.RepoError as e:
+            log.warning("task %s: could not keep stopped work: %s", task.id, e)
+        task.feedback_kind = "stopped"
+        task.feedback = await resume_note(session, c.run_id, error, run.files_changed)
     if not run.files_changed and result.result:
         run.files_changed = list(result.result.get("files_changed") or [])
 

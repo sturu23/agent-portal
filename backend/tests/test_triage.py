@@ -143,7 +143,7 @@ async def test_reassign_changes_the_agent(session, project_id, agent_ids):
 
 
 async def test_split_replaces_the_task_and_moves_its_dependents(session, project_id, agent_ids):
-    tid = await blocked_task(session, project_id, agent_ids)
+    tid = await blocked_task(session, project_id, agent_ids, branch="task/99-add-search")
     later = Task(project_id=project_id, title="Use search", status=S.BACKLOG, scheduled=True)
     session.add(later)
     await session.flush()
@@ -164,6 +164,9 @@ async def test_split_replaces_the_task_and_moves_its_dependents(session, project
     assert await dag.dependency_ids(session, second.id) == [first.id]
     # whoever waited for the split task now waits for its last piece only
     assert await dag.dependency_ids(session, later_id) == [second.id]
+    # the first piece continues on the split task's branch, with its partial work
+    assert first.branch == "task/99-add-search" and second.branch is None
+    assert first.feedback_kind == "stopped" and f"task #{tid}" in first.feedback
 
 
 async def test_escalate_asks_me_and_my_answer_goes_to_the_developer(
