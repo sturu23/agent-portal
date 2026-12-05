@@ -306,6 +306,19 @@ change live: stage, wall time, effective tokens and the agent's latest step
 - Failures block the task for you (no CTO triage): retry with a note, or cancel it.
 - The developer agent is `backend_dev`; set `quick_agent` in the project config to use another.
 
+**`portal` CLI** (Windows terminal; `bin\portal.cmd`, add `bin` to your user PATH once):
+
+```powershell
+cd E:\code\my-app                   # any folder inside a project's repo
+portal "Rename the Save button to Save draft"   # quick change, followed live until merged
+portal status                       # worker, running runs, recent quick changes
+portal log 42                       # task #42: runs (tokens, rounds, time), events, last steps
+```
+
+`-p <id|slug>` picks the project explicitly, `--no-wait` only queues the change, Ctrl+C
+detaches (the change keeps running). The CLI talks to the API from `.env` (`API_HOST`,
+`API_PORT`; `PORTAL_API_URL` overrides).
+
 ## Architecture
 
 ```mermaid

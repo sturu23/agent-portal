@@ -59,6 +59,7 @@ async def stream_events(
 @router.get("", response_model=list[EventOut])
 async def list_events(
     project_id: int | None = None,
+    task_id: int | None = None,
     type_prefix: str | None = Query(default=None, max_length=64),
     before_id: int | None = None,
     after_id: int | None = None,
@@ -69,6 +70,8 @@ async def list_events(
     q = select(Event)
     if project_id is not None:
         q = q.where(Event.project_id == project_id)
+    if task_id is not None:
+        q = q.where(Event.task_id == task_id)
     if type_prefix:
         q = q.where(Event.type.startswith(type_prefix))
     if before_id is not None:

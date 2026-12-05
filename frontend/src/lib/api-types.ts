@@ -3243,6 +3243,7 @@ export interface operations {
         parameters: {
             query?: {
                 project_id?: number | null;
+                task_id?: number | null;
                 type_prefix?: string | null;
                 before_id?: number | null;
                 after_id?: number | null;
