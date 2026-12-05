@@ -231,6 +231,9 @@ async def test_agent_blocked_and_limit_outcomes(client, session, project_id, dev
 
 
 async def test_failures_escalate_model_then_block(client, session, project_id, dev_id):
+    pipe = await get_setting(session, "pipeline")
+    await set_setting(session, "pipeline", {**pipe, "max_runs_per_task": 5})
+    await commit(session)
     tid = await _task(client, project_id, dev_id)
     models = []
     for _ in range(4):
@@ -626,3 +629,25 @@ async def test_budget_stop_mid_run_goes_to_triage(client, session, project_id, d
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.BLOCKED and task.needs_triage
     assert task.blocked_reason.startswith("token budget reached") and not task.fail_count_by_model
+
+
+async def test_max_three_developer_runs_then_triage(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    await _tick(FakeProvider(outcome=Outcome.PROVIDER_ERROR, error="network"))
+    task = await _get(session, Task, tid)
+    assert task.dev_runs == 0  # a provider error is not the agent's attempt
+    task.retry_at = None
+    await session.commit()
+    for _ in range(3):
+        await _tick(FakeProvider(outcome=Outcome.TIMEOUT, error="timed out", result=None))
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.READY and task.dev_runs == 3
+    p = FakeProvider()
+    await _tick(p)
+    assert p.requests == []
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert task.blocked_reason == "3 developer runs used (max 3 per task)"
+    # "Run" by me: a fresh attempt with its runs again
+    assert (await client.post(f"/api/tasks/{tid}/run")).status_code == 200
+    assert (await _get(session, Task, tid)).dev_runs == 0

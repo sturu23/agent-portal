@@ -135,6 +135,7 @@ def over_budget(task: Task) -> bool:
 def _done(task: Task) -> None:
     task.triage_count = 1
     task.needs_triage = False
+    task.dev_runs = 0  # the changed task gets its runs again (the next cap blocks for me)
 
 
 async def _escalate(

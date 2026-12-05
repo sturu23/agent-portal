@@ -129,8 +129,16 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
             await commit(session)
             return None
 
+    pipe = await get_setting(session, "pipeline")
+    max_runs = int(pipe.get("max_runs_per_task") or 3)
+    if task.dev_runs >= max_runs:
+        reason = f"{task.dev_runs} developer runs used (max {max_runs} per task)"
+        task_core.block_for_triage(session, task, actor="system", reason=reason)
+        await commit(session)
+        return None
+
     tokens_left = None
-    budget = usage.task_budget(task, await get_setting(session, "pipeline"))
+    budget = usage.task_budget(task, pipe)
     if budget is not None:
         spent = await usage.task_tokens_spent(session, task.id)
         if spent >= budget:
@@ -212,6 +220,7 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
     account = await usage.claude_account(session)
 
     task_core.change_status(session, task, S.IN_PROGRESS, actor=agent.key)
+    task.dev_runs += 1
     task.branch, task.worktree_path = wt.branch, str(wt.path)
     task.model_chosen, task.model_reason = model, model_reason
     run = Run(
@@ -628,6 +637,8 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
         pause = usage.usage_pause(result.rate_limit, await get_setting(session, "usage_limits"))
 
     actor = c.agent_key
+    if outcome in (Outcome.PROVIDER_ERROR, Outcome.USAGE_LIMITED, Outcome.CANCELLED):
+        task.dev_runs = max(0, task.dev_runs - 1)  # not the agent's attempt: doesn't count
     if S(task.status) == S.IN_PROGRESS:
         if outcome == Outcome.SUCCEEDED:
             task.feedback, task.feedback_kind = None, None

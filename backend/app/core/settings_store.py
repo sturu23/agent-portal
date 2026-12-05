@@ -83,6 +83,10 @@ def validate_setting(key: str, value: Any) -> None:
         v = value.get("helper_max_output_tokens", 2000)
         if not isinstance(v, int) or isinstance(v, bool) or not 256 <= v <= 64000:
             raise Invalid("router.helper_max_output_tokens must be an integer from 256 to 64000")
+    if key == "pipeline":
+        v = value.get("max_runs_per_task", 3)
+        if not isinstance(v, int) or isinstance(v, bool) or not 1 <= v <= 20:
+            raise Invalid("pipeline.max_runs_per_task must be an integer from 1 to 20")
     if key == "pipeline" and value.get("task_token_budget") is not None:
         table = value["task_token_budget"]
         ok = isinstance(table, dict) and all(

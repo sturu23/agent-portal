@@ -268,7 +268,7 @@ async def schedule_task(session: AsyncSession, task: Task, *, actor: str = "user
             change_status(session, task, resume, actor=actor, reason="resumed")
             return
         # A fresh attempt: the limits that stopped it start again (feedback is kept).
-        task.review_round, task.check_attempts = 0, 0
+        task.review_round, task.check_attempts, task.dev_runs = 0, 0, 0
         task.fail_count_by_model, task.last_error_hash = {}, None
     if status == S.READY:
         return

@@ -183,6 +183,8 @@ class Task(TimestampMixin, Base):
     triage_count: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     # Token budget raised by triage (once, +50%); None = pipeline.task_token_budget by complexity.
     token_budget: Mapped[int | None] = mapped_column(Integer)
+    # Developer runs since the last triage / manual "Run" (reviews not counted; max 3).
+    dev_runs: Mapped[int] = mapped_column(SmallInteger, default=0, server_default="0")
     merge_approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     merged_sha: Mapped[str | None] = mapped_column(String(64))
     created_by: Mapped[str] = mapped_column(String(64), default="user")

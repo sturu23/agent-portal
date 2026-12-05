@@ -271,6 +271,7 @@ runs estimated above the cost threshold, and Opus beyond its daily budget all wa
 | Agent failed / max turns (developers and QA 12, reviewers 5, CTO 3) / timeout | retried, model escalated after 2 failures; none left → `blocked` |
 | Agent needs a decision, environment error, dirty `main` | `blocked` (**Run** resumes at that stage) |
 | CLI/provider error | retried with backoff (10s, 60s, 300s), then `blocked` |
+| 3 developer runs used (`pipeline.max_runs_per_task`; reviews, provider errors and cancels don't count) | `blocked` → one CTO triage (the changed task gets 3 runs again); the next time → `blocked` for you |
 | Token budget used up (before or during a run) | `blocked` → CTO triage: split (preferred), raise the budget once by 50% if the work clearly progresses, or ask you |
 | Claude usage limit | stays queued; worker paused until the reset time |
 
