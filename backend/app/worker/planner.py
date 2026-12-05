@@ -187,7 +187,21 @@ async def finalize(session: AsyncSession, plan_id: int, run_id: int, result: Run
     run.error = None if ok else result.error
 
     if ok:
-        plan.plan = result.result
+        data = dict(result.result or {})
+        dropped = planning.drop_check_only(data)
+        if dropped:
+            data["dropped"] = dropped
+            emit(
+                session,
+                "plan.tasks_dropped",
+                actor="system",
+                project_id=project.id,
+                run_id=run.id,
+                message="Dropped tasks that only run tests, lint or the app: "
+                + "; ".join(dropped)[:300],
+                data={"plan_id": plan.id, "titles": dropped},
+            )
+        plan.plan = result.result = data
         problems = planning.validate(
             result.result or {}, {a.key for a in await planning.assignable_agents(session)}
         )

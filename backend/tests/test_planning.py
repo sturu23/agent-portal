@@ -74,6 +74,33 @@ def test_validate_reports_problems():
     assert planning.validate({"tasks": []}, AGENTS) == ["the plan has no tasks"]
 
 
+def _check_task(key: str, title: str, deps: list[str]) -> dict:
+    return {**_plan()["tasks"][0], "key": key, "title": title, "depends_on": deps}
+
+
+def test_check_only_tasks_are_dropped_and_dependents_relinked():
+    plan = _plan()
+    plan["tasks"] += [
+        _check_task("t3", "Run the pytest suite and fix failures", ["t2"]),
+        _check_task("t4", "Live smoke test with real edge-tts and the UI", ["t3"]),
+        _check_task("t5", "Add docs page", ["t4", "t1"]),
+    ]
+    assert any("only runs tests" in p for p in planning.validate(plan, AGENTS))
+    dropped = planning.drop_check_only(plan)
+    assert dropped == [
+        "Run the pytest suite and fix failures",
+        "Live smoke test with real edge-tts and the UI",
+    ]
+    assert [t["key"] for t in plan["tasks"]] == ["t1", "t2", "t5"]
+    assert plan["tasks"][2]["depends_on"] == ["t2", "t1"]  # t4 -> t3 -> t2
+    assert planning.validate(plan, AGENTS) == []
+    for title in ("Check password strength on signup", "Add smoke tests for the API",
+                  "Write pytest suite with mocked edge-tts", "Run migrations on startup"):  # fmt: skip
+        assert not planning.is_check_only({"title": title}), title
+    data = planning.follow_up_data([_check_task("f1", "Verify all tests pass", [])], 6)
+    assert data["tasks"] == [] and data["dropped"] == ["Verify all tests pass"]
+
+
 def test_repo_tree_skips_junk(tmp_path: Path):
     (tmp_path / "src" / "app").mkdir(parents=True)
     (tmp_path / "src" / "app" / "deep.py").write_text("")
@@ -206,6 +233,24 @@ async def test_plan_gate_off_applies_directly_and_reuses_duplicates(client, sess
     assert len(tasks) == 2  # "Add items API" reused, not duplicated
     detail = (await client.get(f"/api/tasks/{tasks[1].id}")).json()
     assert detail["depends_on"] == [existing.json()["id"]]
+
+
+async def test_planner_drops_check_only_tasks_and_says_why(client, session, project_id):
+    await set_setting(session, "approvals", {"approve_plan": False})
+    await session.commit()
+    plan = _plan()
+    plan["tasks"].append(_check_task("t3", "Run all tests and lint", ["t2"]))
+    await client.post(f"/api/projects/{project_id}/plans", json={"goal": "Sell items"})
+    provider = PlanProvider(plans=[plan])
+    await _tick(provider)
+    assert "Never plan tasks that only run tests" in provider.requests[0].prompt
+    session.expire_all()
+    stored = await session.scalar(select(Plan))
+    assert stored.status == PlanStatus.APPROVED and stored.plan["dropped"] == [
+        "Run all tests and lint"
+    ]
+    titles = (await session.scalars(select(Task.title).order_by(Task.id))).all()
+    assert titles == ["Add items API", "Items page"]
 
 
 async def test_interrupted_planning_is_requeued(client, session, project_id):

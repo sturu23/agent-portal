@@ -6,6 +6,7 @@ an approved plan. Callers commit.
 """
 
 import os
+import re
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,52 @@ from app.db.enums import ApprovalKind, PlanStatus, TaskStatus
 from app.db.models import Agent, AgentDelegation, Approval, Milestone, Plan, Project, Task
 
 MAX_TASKS = 30
+# Tasks that only run tests, lint or the app: the checks (after every run) and the smoke
+# check (after a goal) already do that without tokens. Matched on the task title.
+CHECK_ONLY_RE = re.compile(
+    r"^\s*(?:(?:re-?)?run|execute|verify|validate|check|confirm|ensure)\b.{0,60}?\b"
+    r"(?:tests?|test suite|pytest|jest|vitest|lint(?:er|ing)?|ruff|mypy|eslint|"
+    r"type ?checks?|the build|smoke)\b"
+    r"|^\s*(?:live\s+)?smoke[- ]tests?\b"
+    r"|^\s*(?:manual(?:ly)?\s+)?(?:test|try|start|launch)\s+the\s+(?:app|server|ui)\b",
+    re.I,
+)
+CHECK_ONLY_RULE = (
+    "Never plan tasks that only run tests, lint or the app: the portal's checks run them "
+    "after every task and its smoke check starts the app after the goal."
+)
+
+
+def is_check_only(task: dict[str, Any]) -> bool:
+    return bool(CHECK_ONLY_RE.search(str(task.get("title") or "")))
+
+
+def drop_check_only(plan: dict[str, Any]) -> list[str]:
+    """Remove check-only tasks from `plan` (in place); their dependents inherit their
+    dependencies. Returns the dropped titles."""
+    tasks = [t for t in plan.get("tasks") or [] if isinstance(t, dict)]
+    dropped = {t.get("key"): t for t in tasks if is_check_only(t)}
+    if not dropped:
+        return []
+
+    def resolve(keys: list[Any], seen: frozenset[Any] = frozenset()) -> list[Any]:
+        out: list[Any] = []
+        for k in keys:
+            if k in dropped and k not in seen:
+                out += resolve(list(dropped[k].get("depends_on") or []), seen | {k})
+            elif k not in dropped:
+                out.append(k)
+        return list(dict.fromkeys(out))
+
+    kept = []
+    for t in tasks:
+        if t.get("key") in dropped:
+            continue
+        kept.append({**t, "depends_on": resolve(list(t.get("depends_on") or []))})
+    plan["tasks"] = kept
+    return [str(t.get("title") or "") for t in dropped.values()]
+
+
 # Agents the pipeline calls by itself: the CTO never assigns tasks to them.
 PIPELINE_AGENTS = frozenset({"cto", "reviewer", "security"})
 TREE_SKIP = frozenset(
@@ -126,8 +173,11 @@ def team_text(team: list[Agent]) -> str:
 def follow_up_data(tasks: Any, limit: int) -> dict[str, Any]:
     """Follow-up tasks (goal round, demo feedback, triage split) as plan data. They join no
     milestone: a milestone key the CTO made up would only fail validation."""
-    items = [t for t in (tasks or []) if isinstance(t, dict)][:limit]
-    return {"milestones": [], "tasks": [{**t, "milestone": None} for t in items]}
+    items = [t for t in (tasks or []) if isinstance(t, dict)]
+    data: dict[str, Any] = {"milestones": [], "tasks": [{**t, "milestone": None} for t in items]}
+    data["dropped"] = drop_check_only(data)
+    data["tasks"] = data["tasks"][:limit]
+    return data
 
 
 async def assignable_agents(session: AsyncSession) -> list[Agent]:
@@ -202,7 +252,8 @@ def build_prompt(
         "Return the plan. Tasks: one agent run each, `key` unique (t1, t2…), `depends_on` "
         "lists task keys, `milestone` a milestone key or null. Label tasks touching auth, "
         "secrets, payments or user data `sensitive`. Code review and merging are automatic: "
-        "no review or merge tasks. Read files only when needed. If the goal is unclear, "
+        f"no review or merge tasks. {CHECK_ONLY_RULE} Read files only when needed. "
+        "If the goal is unclear, "
         "return status `blocked` with your question as the summary."
     )
     return "\n\n".join(parts)
@@ -231,6 +282,8 @@ def validate(plan: dict[str, Any], agent_keys: set[str]) -> list[str]:
             problems.append(f"{label} has no title")
         if t.get("agent") not in agent_keys:
             problems.append(f"{label}: agent {t.get('agent')!r} is not available")
+        if is_check_only(t):
+            problems.append(f"{label} only runs tests, lint or the app (the checks do that)")
         if t.get("milestone") and t["milestone"] not in milestones:
             problems.append(f"{label}: unknown milestone {t['milestone']!r}")
         for d in t.get("depends_on") or []:

@@ -12,7 +12,7 @@ SONNET = "claude-sonnet-5-5"
 OPUS = "claude-opus-5-5"
 ALL_MODELS = [HAIKU, SONNET, OPUS]
 
-SEED_PROMPT_VERSION = 3  # v3: builders run tests/lint before finishing (dev_commands)
+SEED_PROMPT_VERSION = 4  # v4: the CTO never plans test/lint/run-the-app-only tasks
 
 # Claude Code tool names. Developer agents additionally get Bash limited to the
 # `dev_commands` setting (see app.core.dev_tools).

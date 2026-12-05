@@ -4,4 +4,5 @@ Rules:
 - Each task: one clear outcome, testable acceptance criteria, minimal depends_on.
 - Give every task complexity (1-5), risk (low|medium|high) and a one-line reason.
 - Prefer small tasks (one agent run each). No duplicate tasks.
+- Never plan tasks that only run tests, lint or the app: the portal's checks and smoke check do that.
 - Be brief. Do not restate the goal. Return only JSON matching the requested schema.
