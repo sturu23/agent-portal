@@ -55,6 +55,12 @@ USAGE_LIMIT_RE = re.compile(r"usage limit|limit reached|out of (credits|usage)",
 # the CLAUDE_CODE_MAX_OUTPUT_TOKENS environment variable." -> one retry with double the limit.
 OUTPUT_LIMIT_RE = re.compile(r"exceeded the \d+ output token maximum|CLAUDE_CODE_MAX_OUTPUT_TOKENS")
 MAX_OUTPUT_RETRY_TOKENS = 16_000
+# A tool result that says the tool or command was refused (unknown tool / no permission).
+DENIAL_RE = re.compile(
+    r"No such tool available|haven't granted|has been denied|permission to use|"
+    r"requires approval|not allowed",
+    re.I,
+)
 CANCEL_POLL_S = 1.0
 # Inherited variables with these prefixes are dropped (e.g. the CLAUDE_CODE_* / CLAUDECODE
 # of a Claude Code session that started the worker, or a stray ANTHROPIC_API_KEY that
@@ -175,6 +181,7 @@ class StreamParser:
         self.session_id: str | None = None
         self.rate_limit: RateLimit | None = None
         self.final: dict[str, Any] | None = None
+        self.denials: list[str] = []
         self._msg_usage: dict[str, Usage] = {}  # per API message (blocks repeat its usage)
 
     def feed(self, line: str) -> list[Step]:
@@ -267,6 +274,8 @@ class StreamParser:
                     if isinstance(b, dict) and b.get("type") == "text"
                 )
             prefix = "ERROR: " if block.get("is_error") else ""
+            if block.get("is_error") and DENIAL_RE.search(str(body or "")):
+                self.denials.append(_excerpt(body, 200))
             steps.append(
                 Step(
                     StepType.TOOL_RESULT,
@@ -293,7 +302,13 @@ class StreamParser:
             tool_calls=self.tool_calls,
             session_id=self.session_id,
             rate_limit=self.rate_limit,
+            denials=list(self.denials),
         )
+        if f is not None:
+            for d in f.get("permission_denials") or []:
+                if isinstance(d, dict):
+                    tool_input = _excerpt(d.get("tool_input"), 150)
+                    base.denials.append(f"{d.get('tool_name')}: {tool_input}")
         if f is None:
             base.error = f"CLI exited ({exit_code}) without a result: {stderr[-500:]}".strip()
             return base

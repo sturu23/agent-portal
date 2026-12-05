@@ -14,6 +14,9 @@ from typing import Any, Protocol
 
 from app.db.enums import ProviderKind, StepType
 
+# `cause` values: the run needs a tool or command it may not use (no retry helps).
+MISSING_CAUSES = ("missing_permission", "missing_tool")
+
 # Structured result every task run must return (spec 9.5). Enforced by the provider
 # (Claude Code: --json-schema), so it holds even for prompts the user has edited.
 TASK_RESULT_SCHEMA: dict[str, Any] = {
@@ -24,6 +27,8 @@ TASK_RESULT_SCHEMA: dict[str, Any] = {
         "files_changed": {"type": "array", "items": {"type": "string"}},
         "next_steps": {"type": "array", "items": {"type": "string"}},
         "knowledge_notes": {"type": "string"},
+        # Why the run ended this way, when it matters to the pipeline (see runner.reclassify).
+        "cause": {"type": "string", "enum": [*("", "nothing_to_fix"), *MISSING_CAUSES]},
     },
     "required": ["status", "summary", "files_changed", "next_steps", "knowledge_notes"],
 }
@@ -113,6 +118,8 @@ class RunResult:
     duration_ms: int | None = None
     session_id: str | None = None
     rate_limit: RateLimit | None = None
+    # Tools / commands the CLI refused in this run (not available or not allowed).
+    denials: list[str] = field(default_factory=list)
 
 
 OnStep = Callable[[Step], Awaitable[None]]

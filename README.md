@@ -216,7 +216,10 @@ goal ─► CTO plan ─► you approve once ─► per task, in dependency orde
 **Model router.** Your manual model override wins; otherwise complexity × risk picks Haiku,
 Sonnet or Opus (rules in Settings → `router`). Tasks created by hand without a score get one
 short Haiku call to rate them. A run that fails twice on a model retries on the next one;
-after Opus the task is blocked. Every run records the chosen model and why.
+after Opus the task is blocked. Every run records the chosen model and why. No retry helps a
+run that failed because the CLI refused a tool or command (or that says so, `cause`
+`missing_permission` / `missing_tool`): it goes straight to CTO triage. "Nothing to fix"
+(`cause: nothing_to_fix`) counts as success.
 
 **Claude Pro usage.** The sidebar shows two bars, *5 საათი* and *კვირა* (green < 60%, yellow
 60–85%, red > 85%, with the reset time and the pause threshold), today's allowance and how

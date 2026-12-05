@@ -32,6 +32,7 @@ class FakeProvider:
     crash: bool = False
     complexity: int = 3
     cost_is_equivalent: bool = True  # False: behaves like the API fallback provider
+    denials: list[str] = field(default_factory=list)  # tools / commands the CLI refused
     # Review runs: verdicts handed out in order (then "approved").
     verdicts: list[str] = field(default_factory=list)
     requests: list[RunRequest] = field(default_factory=list)  # developer runs
@@ -77,4 +78,5 @@ class FakeProvider:
             num_turns=3,
             tool_calls=1,
             rate_limit=self.rate_limit,
+            denials=list(self.denials),
         )

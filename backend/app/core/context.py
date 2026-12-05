@@ -44,7 +44,10 @@ def build_task_prompt(
     )
     rules = (
         f"\nYou are in this task's git worktree (branch {branch}). Work only here. "
-        "Do not commit: the portal commits your changes."
+        "Do not commit: the portal commits your changes.\n"
+        "If nothing needs to change, finish with status done, files_changed [] and cause "
+        "nothing_to_fix. If you need a tool or command you may not use, stop at once: status "
+        "blocked, cause missing_permission (or missing_tool), and name it in the summary."
     ) + (commands_note(commands) if commands else "")
     sizes = {"task": approx_tokens(brief), "rules": approx_tokens(rules)}
     feedback = ""

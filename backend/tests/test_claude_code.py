@@ -49,6 +49,20 @@ def req(tmp_path: Path, **kw) -> RunRequest:
 # --- parsing recorded CLI output -------------------------------------------------------
 
 
+def test_refused_tools_are_recorded():
+    # The recorded run tried Bash, which was not in --tools: "No such tool available".
+    _, _, r = parse("dev_success_append_bash_refused.jsonl")
+    assert r.denials and "No such tool available: Bash" in r.denials[0]
+    _, _, ok = parse("dev_success.jsonl")
+    assert ok.denials == []
+
+    p = StreamParser(CWD)
+    final = {"type": "result", "subtype": "success", "is_error": False, "result": "{}",
+             "permission_denials": [{"tool_name": "Bash", "tool_input": {"command": "uvicorn"}}]}  # fmt: skip
+    p.feed(json.dumps(final))
+    assert p.finish(0).denials == ['Bash: {"command": "uvicorn"}']
+
+
 def test_success_fixture():
     p, steps, r = parse("dev_success.jsonl")
     assert r.outcome == Outcome.SUCCEEDED

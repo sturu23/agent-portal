@@ -16,7 +16,7 @@ from app.db.enums import RunKind, RunStatus, TaskStatus
 from app.db.models import Account, Agent, Event, Run, RunStep, Task
 from app.db.session import get_sessionmaker
 from app.worker.engine import ProviderUnavailable, Worker
-from tests.fakes import FakeProvider
+from tests.fakes import DONE_RESULT, FakeProvider
 
 
 @pytest.fixture(autouse=True)
@@ -243,6 +243,42 @@ async def test_failures_escalate_model_then_block(client, session, project_id, d
     assert (await client.post(f"/api/tasks/{tid}/run")).status_code == 200
     task = await _get(session, Task, tid)
     assert task.status == TaskStatus.READY and task.fail_count_by_model == {}
+
+
+async def test_refused_command_goes_to_triage_without_retry(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    p = FakeProvider(
+        outcome=Outcome.FAILED,
+        error="agent reported 'partial': could not start uvicorn",
+        denials=["Bash: uvicorn app.main:app"],
+    )
+    await _tick(p)
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and task.needs_triage
+    assert "may not use (Bash: uvicorn app.main:app)" in task.blocked_reason
+    assert not task.fail_count_by_model  # no retry, no model escalation
+
+
+async def test_missing_tool_cause_goes_to_triage(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    result = {**DONE_RESULT, "status": "partial", "cause": "missing_tool"}
+    await _tick(
+        FakeProvider(outcome=Outcome.FAILED, error="agent reported 'partial'", result=result)
+    )
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.BLOCKED and "missing tool" in task.blocked_reason
+
+
+async def test_nothing_to_fix_counts_as_success(client, session, project_id, dev_id):
+    tid = await _task(client, project_id, dev_id)
+    result = {**DONE_RESULT, "status": "partial", "files_changed": [], "cause": "nothing_to_fix"}
+    p = FakeProvider(outcome=Outcome.FAILED, error="agent reported 'partial'", result=result,
+                     write_file=None)  # fmt: skip
+    await _tick(p)
+    task = await _get(session, Task, tid)
+    assert task.status == TaskStatus.DONE and not task.fail_count_by_model
+    run = await session.scalar(select(Run).where(Run.task_id == tid))
+    assert run.status == RunStatus.SUCCEEDED and run.error is None
 
 
 async def test_opus_over_budget_waits_for_approval(client, session, project_id, dev_id):

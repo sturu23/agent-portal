@@ -31,7 +31,7 @@ from app.core import (
 from app.core import tasks as task_core
 from app.core.context import NO_COMMANDS_NOTE, build_task_prompt
 from app.core.events import commit, emit, publish_live
-from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
+from app.core.providers.base import MISSING_CAUSES, Outcome, Provider, RunRequest, RunResult, Step
 from app.core.settings_store import effective_budgets, get_setting
 from app.db.enums import (
     ApprovalKind,
@@ -530,6 +530,23 @@ async def _agent_failed(
     )
 
 
+def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
+    """Outcomes no retry can change, called what they are (no retry, no model escalation):
+    "nothing to fix" is a success; a run that failed after the CLI refused a tool or
+    command (or that says so in `cause`) goes straight to CTO triage."""
+    outcome, error = result.outcome, result.error
+    cause = str((result.result or {}).get("cause") or "")
+    if outcome == Outcome.FAILED and cause == "nothing_to_fix":
+        return Outcome.SUCCEEDED, None
+    failed = (Outcome.FAILED, Outcome.LIMIT, Outcome.AGENT_BLOCKED)
+    if outcome in failed and (cause in MISSING_CAUSES or result.denials):
+        what = "; ".join(result.denials[:3]) or cause.replace("_", " ")
+        return Outcome.AGENT_BLOCKED, f"needs a tool or command it may not use ({what})" + (
+            f": {error}" if error else ""
+        )
+    return outcome, error
+
+
 async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     run = await session.get(Run, c.run_id, with_for_update=True)
     task = await session.get(Task, c.task_id, with_for_update=True)
@@ -539,7 +556,7 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
     await control.clear_cancel(c.run_id)
 
     # Commit the agent's work to the task branch (success only) and record the diff.
-    outcome, error = result.outcome, result.error
+    outcome, error = reclassify(result)
     if outcome == Outcome.SUCCEEDED:
         try:
             await git_ops.commit_all(c.worktree, f"task #{task.id}: {task.title} ({c.agent_key})")
