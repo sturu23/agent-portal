@@ -31,6 +31,7 @@ class FakeProvider:
     wait_for_cancel: bool = False
     crash: bool = False
     complexity: int = 3
+    cost_is_equivalent: bool = True  # False: behaves like the API fallback provider
     # Review runs: verdicts handed out in order (then "approved").
     verdicts: list[str] = field(default_factory=list)
     requests: list[RunRequest] = field(default_factory=list)  # developer runs
@@ -72,6 +73,7 @@ class FakeProvider:
             result=self.result if self.outcome != Outcome.PROVIDER_ERROR else None,
             usage=Usage(input=100, output=50, cache_read=1000, cache_write=200),
             cost_usd=Decimal("0.0012"),
+            cost_is_equivalent=self.cost_is_equivalent,
             num_turns=3,
             tool_calls=1,
             rate_limit=self.rate_limit,

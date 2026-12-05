@@ -46,3 +46,5 @@ Full product spec (requirements, phases): `docs/AGENT_PORTAL_SPEC.md`. Build pha
   `change_status(BLOCKED)` is for config/env/approval waits.
 - Worktree `node_modules` are links into `ENV_ROOT`: unlink them (`envs.remove_links`), never rmtree through them.
   Check byproducts never get committed (`git_ops.NEVER_COMMIT`).
+- Pacing (`core/pacing.py`): the worker's daily limit is today's allowance from the weekly usage (nights weighted),
+  capped by `daily_token_budget`. API fallback runs (`ClaudeCodeProvider(api_key=…)`) are stored with `provider=api`.

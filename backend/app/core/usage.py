@@ -106,3 +106,16 @@ def usage_pause(rl: RateLimit, limits: dict[str, Any]) -> tuple[str, datetime] |
             until = resets_at or datetime.now(UTC) + timedelta(hours=1)
             return f"Claude {name} usage {pct:g}% ≥ {threshold}%", until
     return None
+
+
+def is_usage_pause(reason: str | None) -> bool:
+    """A pause caused by the Claude Pro usage limits (see `usage_pause` and the runners)."""
+    return bool(reason) and reason.startswith("Claude ") and "usage" in reason
+
+
+async def api_cost_today(session: AsyncSession) -> Decimal:
+    """USD spent today by API-fallback runs (billed to ANTHROPIC_API_KEY)."""
+    q = select(func.coalesce(func.sum(Run.cost_usd), 0)).where(
+        Run.created_at >= local_day_start(), Run.provider == ProviderKind.API
+    )
+    return Decimal(await session.scalar(q) or 0)

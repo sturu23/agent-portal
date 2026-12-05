@@ -14,11 +14,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, goals, queue, triage, usage
+from app.core import control, goals, pacing, queue, triage, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
-from app.core.settings_store import effective_budgets, get_setting
+from app.core.settings_store import get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
 from app.worker import pipeline, planner, smoker, triager, verifier
@@ -109,12 +109,16 @@ class Worker:
         self,
         provider_factory: Callable[[], Provider],
         sm: async_sessionmaker[AsyncSession],
+        api_provider_factory: Callable[[], Provider] | None = None,
     ) -> None:
         self.provider_factory = provider_factory
+        # API fallback (autonomy 4): used only while Claude Pro usage pauses the worker.
+        self.api_provider_factory = api_provider_factory
         self.sm = sm
         self.running: dict[int, asyncio.Task[None]] = {}  # task_id -> asyncio task
         self.active_run_ids: set[int] = set()
         self._pause_logged: str | None = None
+        self._api_logged: str | None = None
 
     async def startup(self) -> list[int]:
         async with self.sm() as s:
@@ -147,22 +151,50 @@ class Worker:
             self._pause_logged = state
         return paused
 
+    async def _api_fallback(self, s: AsyncSession) -> bool:
+        """True if paused by Claude Pro usage and the API fallback may run (within its cap)."""
+        if self.api_provider_factory is None or not get_settings().anthropic_api_key:
+            return False
+        cfg = await get_setting(s, "api_fallback")
+        w = await get_setting(s, "workers")
+        # Only automatic usage pauses (they have `paused_until`); never my manual pause.
+        auto = bool(w.get("paused_until"))
+        if not cfg.get("enabled") or not auto or not usage.is_usage_pause(w.get("paused_reason")):
+            state = None
+        else:
+            spent, cap = await usage.api_cost_today(s), float(cfg.get("daily_usd_cap") or 0)
+            state = "on" if float(spent) < cap else f"cap reached (${spent:.2f}/${cap:.2f})"
+        if state != self._api_logged:
+            if state:
+                log.warning("API fallback %s", state)
+            self._api_logged = state
+        return state == "on"
+
     async def tick(self) -> list[asyncio.Task[None]]:
         """Start as many ready runs as there are free slots. Returns the started tasks."""
         async with self.sm() as s:
             await recover_runs(s, all_running=False, skip_run_ids=frozenset(self.active_run_ids))
+            api = False
             if await self._paused(s):
-                return []
+                if not await self._api_fallback(s):
+                    return []
+                api = True
             slots = await self._slots(s)
             if slots <= 0:
                 return []
-            cap = (await effective_budgets(s))["daily_token_budget"]
-            used = await usage.tokens_used_today(s)
-            if used >= cap:
+            today = await pacing.today(s)
+            # API fallback runs are capped in USD; the daily token cap stays a safety limit.
+            limit = today.cap if api else today.allowance
+            if today.used_today >= limit:
+                what = (
+                    "today's allowance reached"
+                    if today.paced and not api and today.allowance < today.cap
+                    else "daily token cap reached"
+                )
                 await control.auto_pause(
                     s,
-                    f"daily token cap reached ({used:,}/{cap:,})",
-                    until=usage.next_local_midnight(),
+                    f"{what} ({today.used_today:,}/{limit:,})",
+                    until=(today.until if not api else None) or usage.next_local_midnight(),
                 )
                 await commit(s)
                 return []
@@ -178,7 +210,8 @@ class Worker:
             if not cto_jobs and await queue.rebuild(s) == 0:
                 return []
             try:
-                provider = self.provider_factory()
+                factory = self.api_provider_factory if api else None
+                provider = (factory or self.provider_factory)()
             except ProviderUnavailable as e:
                 await control.auto_pause(s, str(e), until=datetime.now(UTC) + PROVIDER_RECHECK)
                 await commit(s)

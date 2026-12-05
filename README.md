@@ -126,7 +126,7 @@ default budgets. Nothing is hardcoded. The frontend reads the same file through
 | `DAILY_TOKEN_BUDGET` | `500000` | Safety cap: all tokens of all runs per local day (input incl. cache + output). The worker pauses until midnight when reached. Override in Settings → `budgets`. |
 | `DAILY_OPUS_TOKEN_BUDGET` | `300000` | Opus tokens per day; above it Opus tasks wait for approval (or drop to Sonnet: Settings → `router.opus_over_budget_action`) |
 | `ENV_ROOT` | *(empty → `%LOCALAPPDATA%\AgentPortal\envs`)* | Per-project dependency environments for the checks (Python venv, `node_modules`), outside every repo |
-| `ANTHROPIC_API_KEY` | *(empty)* | Optional API provider (Phase 5) |
+| `ANTHROPIC_API_KEY` | *(empty)* | Optional: used only by the API fallback (Settings → `api_fallback`, off by default) |
 
 Runtime settings (pipeline limits, approval gates, router rules, budgets) are stored in the
 database and edited on the **Settings** page:
@@ -134,6 +134,8 @@ database and edited on the **Settings** page:
 | Setting | Default | What it does |
 |---|---|---|
 | `usage_limits` | 5-hour 90%, 7-day 85% | Auto-pause the worker when your Claude Pro usage (reported by the CLI on every run) reaches these percentages; it resumes after the window resets. Never overrides a pause you set yourself. |
+| `pacing` | on, nights 22–07 count ×2 | Today's allowance = the tokens left up to the 7-day pause % (estimated from this week's tokens per 1% usage), spread over the hours until the weekly reset, nights weighted. The worker pauses until midnight when today's allowance is used. `DAILY_TOKEN_BUDGET` stays the upper limit; without usage data the cap applies. |
+| `api_fallback` | off, $5/day | While Claude Pro usage pauses the worker, keep working through the same CLI billed to `ANTHROPIC_API_KEY`, up to `daily_usd_cap`. Never after a pause you set yourself. |
 | `provider.system_prompt_mode` | `replace` | `replace` = only the agent's short prompt (~38% fewer input tokens in the smoke test); `append` = after Claude Code's own system prompt |
 | `workers` | not paused, 1 parallel run | The kill switch writes here; `paused_until` is set for automatic pauses |
 | `approvals` | plan on, merge on, cost threshold 150k tokens | Global gates. Per project: **Project → Settings → Pipeline** |

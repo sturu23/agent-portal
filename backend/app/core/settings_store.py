@@ -55,6 +55,19 @@ def validate_setting(key: str, value: Any) -> None:
             v = value.get(k, 1)
             if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 20:
                 raise Invalid(f"goals.{k} must be an integer from 0 to 20")
+    if key == "pacing":
+        for k in ("night_start_hour", "night_end_hour"):
+            v = value.get(k, 0)
+            if not isinstance(v, int) or isinstance(v, bool) or not 0 <= v <= 23:
+                raise Invalid(f"pacing.{k} must be an hour from 0 to 23")
+        for k, hi in (("night_weight", 10), ("min_weekly_pct", 100)):
+            v = value.get(k, 1)
+            if not isinstance(v, int | float) or isinstance(v, bool) or not 0 <= v <= hi:
+                raise Invalid(f"pacing.{k} must be a number from 0 to {hi}")
+    if key == "api_fallback":
+        v = value.get("daily_usd_cap", 0)
+        if not isinstance(v, int | float) or isinstance(v, bool) or v < 0:
+            raise Invalid("api_fallback.daily_usd_cap must be a number ≥ 0")
     if key == "workers":
         n = value.get("max_parallel_runs", 1)
         if not isinstance(n, int) or n < 1:

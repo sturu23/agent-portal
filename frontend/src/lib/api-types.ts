@@ -1675,6 +1675,23 @@ export interface components {
             usage_limits: {
                 [key: string]: unknown;
             };
+            /**
+             * Today Allowance
+             * @description Tokens allowed today (paced to the weekly limit)
+             */
+            today_allowance: number;
+            /** Allowance Paced */
+            allowance_paced: boolean;
+            /** Allowance Note */
+            allowance_note: string;
+            /** Weekly Resets At */
+            weekly_resets_at: string | null;
+            /** Api Fallback Enabled */
+            api_fallback_enabled: boolean;
+            /** Api Cost Today Usd */
+            api_cost_today_usd: number;
+            /** Api Daily Usd Cap */
+            api_daily_usd_cap: number;
         };
     };
     responses: never;

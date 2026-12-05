@@ -65,8 +65,11 @@ function WorkerSwitch() {
 
   const w = worker.data;
   if (!w) return null;
-  const left = Math.max(w.daily_token_cap - w.tokens_today, 0);
+  const left = Math.max(w.today_allowance - w.tokens_today, 0);
   const until = w.paused_until ? new Date(w.paused_until).toLocaleString() : null;
+  const reset = w.weekly_resets_at
+    ? new Date(w.weekly_resets_at).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })
+    : null;
   return (
     <>
       <div className="flex items-center gap-2">
@@ -93,18 +96,39 @@ function WorkerSwitch() {
         </p>
       )}
       <div className="flex items-center justify-between text-muted-foreground">
-        <span>Tokens left today</span>
-        <span className="font-mono text-foreground" title={`${w.tokens_today} of ${w.daily_token_cap} used`}>
-          {formatTokens(left)} / {formatTokens(w.daily_token_cap)}
+        <span title="Today's share of the weekly Claude limit (nights count double); the daily cap is the upper limit">
+          Today&apos;s allowance
+        </span>
+        <span
+          className="font-mono text-foreground"
+          title={`${w.tokens_today.toLocaleString()} of ${w.today_allowance.toLocaleString()} used · daily cap ${w.daily_token_cap.toLocaleString()}
+${w.allowance_note}`}
+        >
+          {formatTokens(left)} / {formatTokens(w.today_allowance)}
         </span>
       </div>
       <div className="flex items-center justify-between text-muted-foreground">
-        <span>Claude usage 5h · 7d</span>
+        <span>Weekly used</span>
+        <span className="font-mono text-foreground" title={reset ? `7-day window resets ${reset}` : "No usage reported yet"}>
+          {pct(w.usage?.seven_day_pct)}
+          {reset && <span className="text-muted-foreground"> · resets {reset}</span>}
+        </span>
+      </div>
+      {w.api_fallback_enabled && (
+        <div className="flex items-center justify-between text-muted-foreground">
+          <span title="While Claude Pro usage pauses the worker, runs bill the Anthropic API">API fallback</span>
+          <span className="font-mono text-foreground">
+            ${w.api_cost_today_usd.toFixed(2)} / ${w.api_daily_usd_cap.toFixed(2)}
+          </span>
+        </div>
+      )}
+      <div className="flex items-center justify-between text-muted-foreground">
+        <span>Claude usage 5h</span>
         <span
           className="font-mono text-foreground"
           title={`Auto-pause at ${w.usage_limits.pause_at_five_hour_pct}% (5h) / ${w.usage_limits.pause_at_seven_day_pct}% (7d)`}
         >
-          {pct(w.usage?.five_hour_pct)} · {pct(w.usage?.seven_day_pct)}
+          {pct(w.usage?.five_hour_pct)}
         </span>
       </div>
     </>

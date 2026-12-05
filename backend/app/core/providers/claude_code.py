@@ -329,12 +329,27 @@ class StreamParser:
 class ClaudeCodeProvider:
     kind = ProviderKind.CLAUDE_CODE
 
-    def __init__(self, claude_bin: list[str]) -> None:
-        """`claude_bin`: the command prefix, e.g. [r"C:\\...\\claude.exe"] (tests use a fake)."""
+    def __init__(self, claude_bin: list[str], *, api_key: str | None = None) -> None:
+        """`claude_bin`: the command prefix, e.g. [r"C:\\...\\claude.exe"] (tests use a fake).
+        `api_key`: API fallback (autonomy 4): the same CLI, billed to this Anthropic API key."""
         self.claude_bin = claude_bin
+        self.api_key = api_key or None
+        if self.api_key:
+            self.kind = ProviderKind.API
 
     async def run(self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel) -> RunResult:
+        result = await self._run(req, on_step, should_cancel)
+        if self.api_key:
+            # Real API cost; the subscription's usage windows don't apply to these runs.
+            result.cost_is_equivalent, result.rate_limit = False, None
+        return result
+
+    async def _run(
+        self, req: RunRequest, on_step: OnStep, should_cancel: ShouldCancel
+    ) -> RunResult:
         env = cli_env(req)
+        if self.api_key:
+            env["ANTHROPIC_API_KEY"] = self.api_key
         proc = StreamProc(
             build_args(req, self.claude_bin), cwd=req.cwd, stdin_text=req.prompt, env=env
         )

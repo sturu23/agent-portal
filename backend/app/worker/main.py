@@ -30,6 +30,14 @@ def claude_provider() -> ClaudeCodeProvider:
     return ClaudeCodeProvider([path])
 
 
+def api_provider() -> ClaudeCodeProvider:
+    """API fallback: the same CLI billed to ANTHROPIC_API_KEY (used only when enabled)."""
+    path = find_claude(get_settings().claude_bin or None)
+    if path is None:
+        raise ProviderUnavailable("Claude Code CLI not found (set CLAUDE_BIN or add it to PATH)")
+    return ClaudeCodeProvider([path], api_key=get_settings().anthropic_api_key)
+
+
 async def main() -> None:
     logging.basicConfig(
         level=get_settings().log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
@@ -42,7 +50,7 @@ async def main() -> None:
 
     async with get_engine().connect() as conn:
         await conn.execute(text("SELECT 1"))
-    worker = Worker(claude_provider, get_sessionmaker())
+    worker = Worker(claude_provider, get_sessionmaker(), api_provider_factory=api_provider)
     recovered = await worker.startup()
     log.info("worker started%s", f" (recovered runs {recovered})" if recovered else "")
     try:

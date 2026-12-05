@@ -224,6 +224,19 @@ DEFAULT_SETTINGS: dict[str, object] = {
     "goals": {"verify": True, "max_goal_rounds": 2, "max_follow_up_tasks": 6, "triage": True},
     # Smoke check (autonomy 3): after a goal's tasks are merged, start the app and probe it.
     "smoke": {"enabled": True, "startup_timeout_s": 90, "probe_timeout_s": 20, "max_probes": 25},
+    # Pacing (autonomy 4): today's token allowance spreads the weekly Claude Pro usage over
+    # the days until the reset; night hours (local) count `night_weight` times. The daily
+    # cap in `budgets` stays the upper safety limit.
+    "pacing": {
+        "enabled": True,
+        "night_start_hour": 22,
+        "night_end_hour": 7,
+        "night_weight": 2,
+        "min_weekly_pct": 2,
+    },
+    # While the worker is paused by the Claude Pro usage limits, keep working through the
+    # same CLI billed to ANTHROPIC_API_KEY (.env), up to `daily_usd_cap` per local day.
+    "api_fallback": {"enabled": False, "daily_usd_cap": 5.0},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,

@@ -7,9 +7,10 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_session
-from app.core import control, usage
+from app.config import get_settings
+from app.core import control, pacing, usage
 from app.core.events import commit
-from app.core.settings_store import effective_budgets, get_setting
+from app.core.settings_store import get_setting
 from app.db.enums import RunStatus
 from app.db.models import Agent, Run, Task
 
@@ -37,6 +38,13 @@ class WorkerStatusOut(BaseModel):
         description="Latest Claude Pro usage (5-hour / 7-day %) from the CLI"
     )
     usage_limits: dict[str, Any]
+    today_allowance: int = Field(description="Tokens allowed today (paced to the weekly limit)")
+    allowance_paced: bool
+    allowance_note: str
+    weekly_resets_at: datetime | None
+    api_fallback_enabled: bool
+    api_cost_today_usd: float
+    api_daily_usd_cap: float
 
 
 class PauseIn(BaseModel):
@@ -54,6 +62,8 @@ async def _status(session: AsyncSession) -> WorkerStatusOut:
         .order_by(Run.id)
     )
     account = await usage.claude_account(session)
+    today = await pacing.today(session)
+    api_cfg = await get_setting(session, "api_fallback")
     return WorkerStatusOut(
         paused=bool(w.get("paused")),
         paused_reason=w.get("paused_reason"),
@@ -70,10 +80,18 @@ async def _status(session: AsyncSession) -> WorkerStatusOut:
             )
             for r in rows.all()
         ],
-        tokens_today=await usage.tokens_used_today(session),
-        daily_token_cap=(await effective_budgets(session))["daily_token_budget"],
+        tokens_today=today.used_today,
+        daily_token_cap=today.cap,
         usage=(account.meta or {}).get("usage") if account else None,
         usage_limits=await get_setting(session, "usage_limits"),
+        today_allowance=today.allowance,
+        allowance_paced=today.paced,
+        allowance_note=today.note,
+        weekly_resets_at=today.weekly_resets_at,
+        api_fallback_enabled=bool(api_cfg.get("enabled"))
+        and bool(get_settings().anthropic_api_key),
+        api_cost_today_usd=float(await usage.api_cost_today(session)),
+        api_daily_usd_cap=float(api_cfg.get("daily_usd_cap") or 0),
     )
 
 

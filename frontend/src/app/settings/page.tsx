@@ -23,6 +23,10 @@ const DESCRIPTIONS: Record<string, string> = {
     "Smoke check after a goal's tasks are merged: QA starts the app (FastAPI / Next.js / Vite, or project config) and probes its routes. No tokens. Failures create fix tasks.",
   goals:
     "Goal loop: when all tasks of a plan are done the CTO checks the goal and completes it or adds follow-up tasks (max rounds, max tasks per round).",
+  pacing:
+    "Today's token allowance follows the weekly Claude limit: the tokens left up to the 7-day pause % are spread over the days until the reset, night hours (local) count night_weight times. The daily budget stays the upper limit.",
+  api_fallback:
+    "While Claude Pro usage pauses the worker, keep working through the same CLI billed to ANTHROPIC_API_KEY (.env), up to daily_usd_cap per day. Off by default.",
   approvals: "Approval gates and the token threshold that requires approval before a run.",
   context: "Context pack size limits and memory settings.",
   router: "Model routing rules, escalation chain and Opus over-budget behaviour.",

@@ -22,7 +22,15 @@ from app.core.context import NO_COMMANDS_NOTE, build_task_prompt
 from app.core.events import commit, emit, publish_live
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult, Step
 from app.core.settings_store import effective_budgets, get_setting
-from app.db.enums import ApprovalKind, ProjectStatus, Risk, RunKind, RunStatus, TaskStatus
+from app.db.enums import (
+    ApprovalKind,
+    ProjectStatus,
+    ProviderKind,
+    Risk,
+    RunKind,
+    RunStatus,
+    TaskStatus,
+)
 from app.db.models import Agent, Project, Run, RunStep, Task
 from app.schemas.projects import slugify
 
@@ -389,6 +397,8 @@ def record_usage(run: Run, result: RunResult) -> None:
     run.input_tokens, run.output_tokens = u.input, u.output
     run.cache_read_tokens, run.cache_write_tokens = u.cache_read, u.cache_write
     run.cost_usd, run.cost_is_equivalent = result.cost_usd, result.cost_is_equivalent
+    if not result.cost_is_equivalent:  # real API cost: the run went through the API fallback
+        run.provider = ProviderKind.API
     run.num_turns, run.tool_calls = result.num_turns, result.tool_calls
     run.duration_ms, run.session_id = result.duration_ms, result.session_id
     run.finished_at, run.lease_until = datetime.now(UTC), None
