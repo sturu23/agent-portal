@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import select
 
 from app.config import get_settings
-from app.core import goals, initiative, planning, usage
+from app.core import demos, goals, initiative, planning, usage
 from app.core.events import commit
 from app.core.providers.base import Outcome, RunRequest, RunResult, Usage
 from app.core.settings_store import get_setting, set_setting
@@ -262,3 +262,16 @@ async def test_always_mode_works_around_stuck_tasks(session, project):
     )
     await commit(session)
     assert await initiative.next_project(session) is None
+
+
+async def test_own_goals_make_at_most_one_demo_a_day(session, project):
+    def plan(**verification):
+        return Plan(project_id=project.id, goal="g", plan={}, verification=verification)
+
+    first, second, mine = plan(initiative=True), plan(initiative=True), plan()
+    session.add_all([first, second, mine])
+    await session.flush()
+
+    assert await demos.goal_completed(session, first) is not None
+    assert await demos.goal_completed(session, second) is None
+    assert await demos.goal_completed(session, mine) is not None  # my goals always get one

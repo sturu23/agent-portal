@@ -12,7 +12,7 @@ Callers commit.
 """
 
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +110,8 @@ def capture_for(cfg: dict[str, Any], directory: Path) -> smoke.Capture | None:
     return smoke.Capture(dir=directory, max_screenshots=int(cfg.get("max_screenshots", 6)))
 
 
+OWN_DEMO_EVERY = timedelta(hours=24)
+
 # --- Creating demos ------------------------------------------------------------------------------
 
 
@@ -125,10 +127,20 @@ def _created(session: AsyncSession, demo: Demo) -> None:
 
 
 async def goal_completed(session: AsyncSession, plan: Plan) -> Demo | None:
-    """The goal of `plan` is met: make its demo from the last smoke run (no new run)."""
+    """The goal of `plan` is met: make its demo from the last smoke run (no new run).
+
+    The team's own goals (`initiative`) finish many times a day, so they get a demo only if
+    the project had none within `OWN_DEMO_EVERY`."""
     if not (await settings(session)).get("enabled", True):
         return None
     v = plan.verification or {}
+    if v.get("initiative"):
+        recent = select(Demo.id).where(
+            Demo.project_id == plan.project_id,
+            Demo.created_at > datetime.now(UTC) - OWN_DEMO_EVERY,
+        )
+        if await session.scalar(recent.limit(1)) is not None:
+            return None
     demo = Demo(
         project_id=plan.project_id,
         plan_id=plan.id,

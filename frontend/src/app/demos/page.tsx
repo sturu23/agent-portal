@@ -2,12 +2,17 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { Presentation } from "lucide-react";
+import { useState } from "react";
 
 import { DemoCard, NotificationToggle } from "@/components/demo-view";
 import { ErrorBox, LoadingRows, PageHeader } from "@/components/page";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 
+const LATEST = 4;
+
 export default function DemosPage() {
+  const [all, setAll] = useState(false);
   const demos = useQuery({
     queryKey: ["demos", "list", {}],
     queryFn: () => api.demos.list(),
@@ -29,10 +34,15 @@ export default function DemosPage() {
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
-        {demos.data?.map((d) => (
+        {demos.data?.slice(0, all ? undefined : LATEST).map((d) => (
           <DemoCard key={d.id} demo={d} showProject />
         ))}
       </div>
+      {(demos.data?.length ?? 0) > LATEST && (
+        <Button variant="ghost" className="mt-3" onClick={() => setAll(!all)}>
+          {all ? "Show only the latest" : `Show ${demos.data!.length - LATEST} older`}
+        </Button>
+      )}
     </>
   );
 }
