@@ -265,6 +265,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "pack_token_cap": 6000,
         "kb_top_k": 4,
         "max_lessons_per_agent_project": 10,
+        "memory_notes": 5,  # knowledge_notes of recently merged tasks shown to a developer
         "handoff_summary_max_words": 150,
     },
     "router": {

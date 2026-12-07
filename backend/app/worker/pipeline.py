@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import approvals, checks, control, envs, git_ops, router, usage
+from app.core import approvals, checks, control, envs, git_ops, memory, router, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Outcome, Provider, RunRequest, RunResult
@@ -248,6 +248,8 @@ async def _checks_done(
 
     failure = report.failure_text()
     task.checks_output = failure
+    first = " ".join(line.strip() for line in failure.splitlines()[:4])
+    await memory.add_lesson(session, task, "checks", f"the checks failed: {first}")
     pipe = await get_setting(session, "pipeline")
     digest = checks.error_hash(failure)
     same = task.last_error_hash == digest
@@ -547,6 +549,8 @@ async def finalize_review(session: AsyncSession, c: runner.Claim, result: RunRes
 async def _rejected(session: AsyncSession, task: Task, c: runner.Claim, r: dict[str, Any]) -> None:
     task.review_round += 1
     notes = format_review(c.agent_name, task.review_round, r)
+    why = "; ".join(str(n) for n in (r.get("notes") or [])[:2]) or str(r.get("summary") or "")
+    await memory.add_lesson(session, task, "review", f"the reviewer rejected it: {why}")
     limit = int((await get_setting(session, "pipeline")).get("max_review_rounds") or 2)
     if task.review_round >= limit:
         task.feedback, task.feedback_kind = notes, "review"

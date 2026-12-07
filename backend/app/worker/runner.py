@@ -27,6 +27,7 @@ from app.core import (
     dev_tools,
     envs,
     git_ops,
+    memory,
     quick,
     repo_map,
     router,
@@ -223,7 +224,8 @@ async def claim(session: AsyncSession, task_id: int) -> Claim | None:
         agent.key, list(agent.allowed_tools), await get_setting(session, "dev_commands")
     )
     repo = await repo_map.build(wt.path, project.description)
-    prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands, repo)
+    learned = await memory.prompt_block(session, task, agent.key)
+    prompt, sizes = build_task_prompt(task, project, wt.branch, dt.commands, repo, learned)
     if task.quick:
         prompt += quick.PROMPT_NOTE
     mode = (await get_setting(session, "provider")).get("system_prompt_mode", "replace")
@@ -613,6 +615,7 @@ def reclassify(result: RunResult) -> tuple[Outcome, str | None]:
 
 
 STOPPED = frozenset({Outcome.BUDGET, Outcome.LIMIT, Outcome.TIMEOUT})
+LESSON_OUTCOMES = STOPPED | {Outcome.FAILED, Outcome.AGENT_BLOCKED}
 
 
 async def resume_note(
@@ -755,6 +758,10 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
                 )
         else:  # FAILED, LIMIT, TIMEOUT: an agent problem
             await _agent_failed(session, task, outcome, actor, error)
+
+    # The agent's own problems become lessons (not outages, limits or my cancel).
+    if retry_note is None and outcome in LESSON_OUTCOMES and error:
+        await memory.add_lesson(session, task, "run", error)
 
     emit(
         session,

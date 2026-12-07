@@ -419,3 +419,21 @@ class UsageSnapshot(Base):
     five_hour_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     seven_day_pct: Mapped[float | None] = mapped_column(Float)
     seven_day_resets_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Lesson(Base):
+    """A short rule an agent learned in one project (app.core.memory)."""
+
+    __tablename__ = "lessons"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    project_id: Mapped[int] = mapped_column(ForeignKey("projects.id", ondelete="CASCADE"))
+    agent_key: Mapped[str] = mapped_column(String(64))
+    source: Mapped[str] = mapped_column(String(20))  # review | checks | run
+    text: Mapped[str] = mapped_column(Text)
+    task_id: Mapped[int | None] = mapped_column(ForeignKey("tasks.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    __table_args__ = (Index("ix_lessons_project_agent", "project_id", "agent_key"),)

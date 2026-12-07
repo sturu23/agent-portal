@@ -2,7 +2,7 @@
 
 Phase 3: the task brief plus feedback (check errors, review notes, conflicts). Fixed order
 and no dynamic data in the system prompt, so the stable prefix (agent prompt, project CLAUDE.md) hits the prompt cache. Repo map, knowledge
-chunks, handoff summary and lessons are added in Phase 4.
+Memory (lessons and notes of earlier tasks) comes from app.core.memory.
 """
 
 from app.db.models import Project, Task
@@ -49,6 +49,7 @@ def build_task_prompt(
     branch: str,
     commands: list[str] | None = None,
     repo_map: str | None = None,
+    memory: str | None = None,
 ) -> tuple[str, dict[str, int]]:
     criteria = "\n".join(f"- {c}" for c in task.acceptance_criteria) or "- (none given)"
     brief = (
@@ -69,6 +70,10 @@ def build_task_prompt(
     sizes = {"task": approx_tokens(brief), "rules": approx_tokens(rules)}
     if repo:
         sizes["repo_map"] = approx_tokens(repo)
+        sizes["task"] -= sizes["repo_map"]
+    if memory:
+        brief += f"{chr(10)}{memory.strip()}{chr(10)}"
+        sizes["memory"] = approx_tokens(memory)
     feedback = ""
     if task.feedback:
         source = FEEDBACK_SOURCES.get(task.feedback_kind or "", "feedback")
