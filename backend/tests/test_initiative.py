@@ -240,3 +240,25 @@ async def test_always_mode_keeps_asking_but_never_in_a_tight_loop(session, proje
 
     await set_weekly(session, 92)
     assert await initiative.next_project(session) is None
+
+
+async def test_always_mode_works_around_stuck_tasks(session, project):
+    await configure(session, always=True)
+    stuck = Task(project_id=project.id, title="Stuck", status=TaskStatus.BLOCKED)
+    waiting = Task(project_id=project.id, title="After", scheduled=True)
+    session.add_all([stuck, waiting])
+    await commit(session)
+    assert await initiative.next_project(session) is not None
+    assert "do not redo" in await initiative.build_prompt(session, project)
+
+    stuck.needs_triage = True  # the CTO is about to look at it
+    await commit(session)
+    assert await initiative.next_project(session) is None
+
+    stuck.needs_triage = False
+    session.add_all(
+        Task(project_id=project.id, title=f"s{n}", status=TaskStatus.BLOCKED)
+        for n in range(initiative.MAX_STUCK - 1)
+    )
+    await commit(session)
+    assert await initiative.next_project(session) is None

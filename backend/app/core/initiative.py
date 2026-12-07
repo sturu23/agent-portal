@@ -3,14 +3,16 @@
 Built to waste nothing. Code decides, without tokens, whether asking is worth it:
 - switched on, and weekly Claude usage is below `initiative.max_weekly_pct`;
 - at most `max_per_day` questions a day;
-- the project has written goals and no unfinished work (a blocked task counts: it waits);
+- the project has written goals and no unfinished work (a blocked task counts: it waits,
+  except with `always`);
 - I have looked at its demos (fewer than `max_unseen_demos` unread);
 - main changed since the last answered question (never twice about the same code).
 
 With `initiative.always` the team keeps working up to `max_weekly_pct`: no daily limit, no
 waiting for me to look at demos, the CTO must always propose the next step that develops the
 product (new features that fit it included), and the same code is asked about again after
-`SAME_CODE_WAIT`.
+`SAME_CODE_WAIT`. A stuck task or goal then waits for me without stopping the rest, until
+`MAX_STUCK` tasks are stuck.
 
 The CTO also sees the app (screenshots from the last demo, no tokens to make them), under
 three rules: only when the interface changed since it last looked; design work only for what
@@ -45,6 +47,7 @@ GOALS_CHARS = 1500
 HISTORY = 20
 PROPOSED = "initiative.proposed"
 MAX_SHOTS = 2
+MAX_STUCK = 5  # `always` mode: blocked tasks piling up stop it
 SAME_CODE_WAIT = timedelta(hours=2)  # `always` mode only
 LOOK_RULE = (
     "Pictures of the app's first page are in your folder: {names}. Read each once. A design "
@@ -111,13 +114,33 @@ async def weekly_used_pct(session: AsyncSession) -> float | None:
     return None if pct is None else float(pct)
 
 
-async def _busy(session: AsyncSession, project_id: int) -> bool:
+async def _busy(session: AsyncSession, project_id: int, always: bool = False) -> bool:
+    """Is there work going on? With `always`, what waits for me does not count: blocked tasks
+    (and what depends on them) or a goal that asks me a question, up to `MAX_STUCK` tasks."""
     open_task = select(Task.id).where(
         Task.project_id == project_id,
         not_(Task.status.in_((S.DONE, S.CANCELLED, S.FAILED))),
         or_(Task.status != S.BACKLOG, Task.scheduled.is_(True)),
     )
-    busy_plan = select(Plan.id).where(Plan.project_id == project_id, Plan.status.in_(BUSY_PLANS))
+    plans = BUSY_PLANS
+    if always:
+        stuck = await session.scalar(
+            select(func.count(Task.id)).where(
+                Task.project_id == project_id, Task.status == S.BLOCKED
+            )
+        )
+        if int(stuck or 0) >= MAX_STUCK:
+            return True
+        # A blocked task the CTO still has to look at is work going on.
+        open_task = select(Task.id).where(
+            Task.project_id == project_id,
+            or_(
+                Task.status.in_((S.READY, S.IN_PROGRESS, S.CHECKS, S.REVIEW, S.AWAITING_APPROVAL)),
+                Task.needs_triage.is_(True),
+            ),
+        )
+        plans = tuple(p for p in BUSY_PLANS if p != P.NEEDS_INPUT)
+    busy_plan = select(Plan.id).where(Plan.project_id == project_id, Plan.status.in_(plans))
     building_demo = select(Demo.id).where(
         Demo.project_id == project_id, Demo.status != DemoStatus.READY
     )
@@ -248,7 +271,7 @@ async def next_project(session: AsyncSession) -> tuple[int, str] | None:
     )
     max_unseen = int(cfg.get("max_unseen_demos", 2))
     for project in projects.all():
-        if not (project.goals or "").strip() or await _busy(session, project.id):
+        if not (project.goals or "").strip() or await _busy(session, project.id, always):
             continue
         unseen = await session.scalar(
             select(func.count(Demo.id)).where(
@@ -294,6 +317,9 @@ async def build_prompt(
         .order_by(Demo.id.desc())
         .limit(3)
     )
+    stuck = await session.scalars(
+        select(Task.title).where(Task.project_id == project.id, Task.status == S.BLOCKED)
+    )
     gaps = [g for p in plans for g in (p.verification or {}).get("gaps") or []]
     smoke = next((v["smoke"] for p in plans if (v := p.verification or {}).get("smoke")), None)
 
@@ -307,6 +333,7 @@ async def build_prompt(
         f"Repository (top levels):\n{tree}",
         listed("Recently finished tasks", list(done.all()), 100),
         listed("Earlier goals (do not repeat)", [p.goal for p in plans], 160),
+        listed("Stuck, waiting for me (do not redo)", list(stuck.all()), 100),
         listed("Known gaps", gaps[:8], 200),
         listed("What I said about demos (matters most)", [f for f in feedback.all() if f], 400),
         f"Last smoke check:\n{_clip(smoke, 500)}" if smoke else None,

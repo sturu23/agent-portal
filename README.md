@@ -272,8 +272,8 @@ verification rounds. Project approval gates still apply.
 **Keep working** (`initiative.always`, off by default) drops the daily limit and the unread-demo
 wait, makes the CTO always propose the next step that develops the product (bugs and unmet
 goals first, then quality, then fitting new features), and asks about unchanged code again after
-two hours. It stops at `max_weekly_pct`. A blocked task still makes
-its project wait for you, and the design rules above still hold.
+two hours. It stops at `max_weekly_pct`. A blocked task waits for you
+without stopping the rest (until five are stuck), and the design rules above still hold.
 
 **Gates** (autopilot off, or switched on per project). Plan and merge approval (per project),
 runs estimated above the cost threshold, and Opus beyond its daily budget all wait in
