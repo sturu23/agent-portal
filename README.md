@@ -453,3 +453,7 @@ Conventions are in [CLAUDE.md](CLAUDE.md).
 | Tasks stay `ready` | Check the sidebar: worker paused (reason shown), daily token cap, project paused, or a provider retry is scheduled. `.\scripts\portal.ps1 logs worker` |
 | Task blocked: *WORKTREE_ROOT … is inside a folder with CLAUDE.md* | Set `WORKTREE_ROOT` in `.env` to a folder outside any project, or leave it empty |
 | Changed `POSTGRES_PASSWORD` after first start | The DB volume keeps the old password. Run `docker compose --env-file .env -f infra/docker-compose.yml down -v` (**deletes data**) or change it back |
+
+## License
+
+[MIT](LICENSE)
