@@ -1041,6 +1041,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/analytics/efficiency": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Efficiency */
+        get: operations["efficiency_api_analytics_efficiency_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Overview */
+        get: operations["overview_api_analytics_overview_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1344,6 +1378,13 @@ export interface components {
             /** Max Parallel Runs */
             max_parallel_runs: number;
         };
+        /** ContextStat */
+        ContextStat: {
+            /** Name */
+            name: string;
+            /** Tokens */
+            tokens: number;
+        };
         /** CurrentRun */
         CurrentRun: {
             /** Run Id */
@@ -1363,6 +1404,13 @@ export interface components {
             started_at: string | null;
             /** Tokens */
             tokens: number;
+        };
+        /** DayStat */
+        DayStat: {
+            /** Day */
+            day: string;
+            /** Tasks */
+            tasks: number;
         };
         /** DecisionIn */
         DecisionIn: {
@@ -1475,6 +1523,37 @@ export interface components {
          * @enum {string}
          */
         DemoStatus: "smoke" | "building" | "ready";
+        /** EfficiencyOut */
+        EfficiencyOut: {
+            /** Days */
+            days: number;
+            /** Tokens */
+            tokens: number;
+            /** Wasted Tokens */
+            wasted_tokens: number;
+            /** Tasks Done */
+            tasks_done: number;
+            /** Tokens Per Done Task */
+            tokens_per_done_task: number;
+            /** Cache Hit Pct */
+            cache_hit_pct: number;
+            /** Review Rounds Per Task */
+            review_rounds_per_task: number;
+            /** By Agent */
+            by_agent: components["schemas"]["GroupStat"][];
+            /** By Model */
+            by_model: components["schemas"]["GroupStat"][];
+            /** Context By Agent */
+            context_by_agent: components["schemas"]["ContextStat"][];
+            /** Done By Day */
+            done_by_day: components["schemas"]["DayStat"][];
+            /** Top Tasks */
+            top_tasks: components["schemas"]["TopTask"][];
+            /** Router */
+            router: components["schemas"]["RouteStat"][];
+            /** Advice */
+            advice: string[];
+        };
         /** EventOut */
         EventOut: {
             /** Id */
@@ -1527,6 +1606,26 @@ export interface components {
             project_id: number;
             /** Project Name */
             project_name: string | null;
+        };
+        /** GroupStat */
+        GroupStat: {
+            /** Name */
+            name: string;
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /**
+             * Tokens
+             * @default 0
+             */
+            tokens: number;
+            /**
+             * Wasted
+             * @default 0
+             */
+            wasted: number;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1588,6 +1687,17 @@ export interface components {
             tokens: number | null;
             /** Ts */
             ts: string;
+        };
+        /** OverviewOut */
+        OverviewOut: {
+            /** Projects */
+            projects: components["schemas"]["ProjectHealth"][];
+            /** Pending Approvals */
+            pending_approvals: number;
+            /** Tokens Today */
+            tokens_today: number;
+            /** Cost Today Usd */
+            cost_today_usd: number;
         };
         /** PageOut */
         PageOut: {
@@ -1772,6 +1882,22 @@ export interface components {
              * @description Parent folder for new repos (PROJECTS_ROOT)
              */
             projects_root: string | null;
+        };
+        /** ProjectHealth */
+        ProjectHealth: {
+            /** Id */
+            id: number;
+            /** Name */
+            name: string;
+            /** Health */
+            health: number;
+            /** Done */
+            done: number;
+            /** Total */
+            total: number;
+            /** Tokens Today */
+            tokens_today: number;
+            standup: components["schemas"]["Standup"];
         };
         /** ProjectKnowledge */
         ProjectKnowledge: {
@@ -2011,6 +2137,30 @@ export interface components {
          * @enum {string}
          */
         Risk: "low" | "medium" | "high";
+        /** RouteStat */
+        RouteStat: {
+            /** Agent */
+            agent: string;
+            /** Complexity */
+            complexity: number;
+            /** Model */
+            model: string;
+            /**
+             * Runs
+             * @default 0
+             */
+            runs: number;
+            /**
+             * Succeeded
+             * @default 0
+             */
+            succeeded: number;
+            /**
+             * Tokens
+             * @default 0
+             */
+            tokens: number;
+        };
         /** RunDetailOut */
         RunDetailOut: {
             /** Id */
@@ -2183,6 +2333,17 @@ export interface components {
              */
             state: "done" | "running" | "waiting" | "failed" | "pending" | "skipped" | "cancelled";
         };
+        /** Standup */
+        Standup: {
+            /** Finished */
+            finished: string[];
+            /** Working */
+            working: string[];
+            /** Blocked */
+            blocked: string[];
+            /** Next */
+            next: string[];
+        };
         /**
          * StepType
          * @enum {string}
@@ -2351,6 +2512,19 @@ export interface components {
             risk?: components["schemas"]["Risk"] | null;
             /** Depends On */
             depends_on?: number[] | null;
+        };
+        /** TopTask */
+        TopTask: {
+            /** Id */
+            id: number;
+            /** Title */
+            title: string;
+            /** Tokens */
+            tokens: number;
+            /** By Kind */
+            by_kind: {
+                [key: string]: number;
+            };
         };
         /** UsageOut */
         UsageOut: {
@@ -4458,6 +4632,57 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    efficiency_api_analytics_efficiency_get: {
+        parameters: {
+            query?: {
+                days?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EfficiencyOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    overview_api_analytics_overview_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OverviewOut"];
                 };
             };
         };

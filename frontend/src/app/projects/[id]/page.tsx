@@ -25,6 +25,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { TaskGraph } from "@/components/task-graph";
 import { api } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 
@@ -92,6 +93,7 @@ function ProjectPageInner() {
         <TabsList>
           <TabsTrigger value="goals">Goals &amp; plans</TabsTrigger>
           <TabsTrigger value="board">Board</TabsTrigger>
+          <TabsTrigger value="graph">Graph</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
           <TabsTrigger value="activity">Activity</TabsTrigger>
         </TabsList>
@@ -111,6 +113,9 @@ function ProjectPageInner() {
               />
             </CardContent>
           </Card>
+        </TabsContent>
+        <TabsContent value="graph" className="pt-4">
+          <TaskGraph projectId={p.id} />
         </TabsContent>
         <TabsContent value="board" className="pt-4">
           <Kanban projectId={id} />

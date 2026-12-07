@@ -4,6 +4,7 @@ from app.api.routers import (
     accounts,
     activity,
     agents,
+    analytics,
     approvals,
     demos,
     events,
@@ -37,5 +38,6 @@ def register(api: APIRouter) -> None:
         usage,
         quick,
         knowledge,
+        analytics,
     ):
         api.include_router(module.router)

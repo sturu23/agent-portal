@@ -35,6 +35,8 @@ export type QuickTask = Schemas["QuickOut"];
 export type WikiPage = Schemas["PageOut"];
 export type WikiRevision = Schemas["RevisionOut"];
 export type ProjectKnowledge = Schemas["ProjectKnowledge"];
+export type Efficiency = Schemas["EfficiencyOut"];
+export type Overview = Schemas["OverviewOut"];
 
 /** Shapes of the JSON fields of a demo (built by the backend, see app/core/demos.py). */
 export type DemoScreenshot = { app: string; path: string; file: string; title?: string };
@@ -264,6 +266,10 @@ export const api = {
       request<unknown>(`/api/knowledge/projects/${id}/decisions`, json("POST", body)),
     forgetLesson: (id: number) =>
       request<void>(`/api/knowledge/lessons/${id}`, { method: "DELETE" }),
+  },
+  analytics: {
+    efficiency: () => request<Efficiency>("/api/analytics/efficiency"),
+    overview: () => request<Overview>("/api/analytics/overview"),
   },
   usage: () => request<Usage>("/api/usage"),
   worker: {
