@@ -60,6 +60,8 @@ def validate_setting(key: str, value: Any) -> None:
     if key == "initiative":
         if not isinstance(value.get("enabled", False), bool):
             raise Invalid("initiative.enabled must be true or false")
+        if not isinstance(value.get("always", False), bool):
+            raise Invalid("initiative.always must be true or false")
         for k, lo, hi in (
             ("max_weekly_pct", 1, 100),
             ("max_per_day", 1, 24),

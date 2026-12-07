@@ -14,6 +14,7 @@ from app.config import get_settings
 from app.core import control, initiative
 from app.core.events import commit
 from app.core.providers.base import Outcome, Provider
+from app.core.settings_store import get_setting
 from app.db.enums import RunKind
 from app.db.models import Project
 from app.worker import cto_job
@@ -39,15 +40,18 @@ async def execute(
             folder.mkdir(parents=True)
             for source, name in zip(files, names, strict=True):
                 shutil.copyfile(source, folder / name)
+        cfg = await get_setting(session, "initiative")
         job = await cto_job.start(
             session,
             cto=cto,
             kind=RunKind.PLAN,
             project_id=project.id,
             task_id=None,
-            system_prompt=initiative.SYSTEM,
+            system_prompt=(
+                initiative.KEEP_GOING_SYSTEM if cfg.get("always") else initiative.SYSTEM
+            ),
             prompt=await initiative.build_prompt(session, project, names),
-            schema=initiative.SCHEMA,
+            schema=initiative.KEEP_GOING_SCHEMA if cfg.get("always") else initiative.SCHEMA,
             reason="CTO own initiative",
             message=f"The team is idle: the CTO looks for useful work in {project.name}",
             event=initiative.ASKED,

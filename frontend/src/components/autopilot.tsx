@@ -64,13 +64,15 @@ export function AutopilotSetting() {
 export function InitiativeSetting() {
   const qc = useQueryClient();
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings.all });
-  const value = (settings.data?.initiative ?? {}) as { enabled?: boolean; max_weekly_pct?: number };
+  const value = (settings.data?.initiative ?? {}) as { enabled?: boolean; always?: boolean; max_weekly_pct?: number };
   const on = value.enabled ?? false;
+  const always = value.always ?? false;
   const save = useMutation({
-    mutationFn: (enabled: boolean) => api.settings.put("initiative", { ...value, enabled }),
-    onSuccess: (_, enabled) => {
+    mutationFn: (change: { enabled?: boolean; always?: boolean }) =>
+      api.settings.put("initiative", { ...value, ...change }),
+    onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
-      toast.success(enabled ? "Own initiative on" : "Own initiative off");
+      toast.success("Own initiative saved");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -83,12 +85,16 @@ export function InitiativeSetting() {
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex items-center gap-3">
-          <Switch id="initiative" checked={on} disabled={settings.isPending || save.isPending} onCheckedChange={(v) => save.mutate(v)} />
+          <Switch id="initiative" checked={on} disabled={settings.isPending || save.isPending} onCheckedChange={(v) => save.mutate({ enabled: v })} />
           <Label htmlFor="initiative">{on ? "On: an idle team looks for useful work" : "Off: the team only works on my goals"}</Label>
         </div>
+        <div className="flex items-center gap-3">
+          <Switch id="initiative-always" checked={always} disabled={!on || save.isPending} onCheckedChange={(v) => save.mutate({ always: v })} />
+          <Label htmlFor="initiative-always">Keep working: no daily limit, no waiting for me</Label>
+        </div>
         <p className="text-xs text-muted-foreground">
-          Starts nothing once {value.max_weekly_pct ?? 50}% of the weekly Claude limit is used, and waits while you have
-          unread demos. Limits are in the `initiative` setting below.
+          Starts nothing once {value.max_weekly_pct ?? 50}% of the weekly Claude limit is used
+          {always ? "." : ", and waits while you have unread demos."} Limits are in the `initiative` setting below.
         </p>
       </CardContent>
     </Card>

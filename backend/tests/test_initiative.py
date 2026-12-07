@@ -219,3 +219,24 @@ async def test_design_idea_without_seeing_the_app_is_dropped(session, project):
 
     session.expire_all()
     assert (await session.scalars(select(Plan))).all() == []
+
+
+async def test_always_mode_keeps_asking_but_never_in_a_tight_loop(session, project, monkeypatch):
+    await configure(session, always=True, max_per_day=1, max_weekly_pct=92)
+    await set_weekly(session, 80)
+    pacing = await get_setting(session, "pacing")
+    await set_setting(session, "pacing", {**pacing, "enabled": False})
+    await commit(session)
+    provider = IdeaProvider(answer=NOTHING)
+    await tick(provider)
+    await tick(provider)
+    assert len(provider.requests) == 1  # same code, just asked
+    assert provider.requests[0].system_prompt == initiative.KEEP_GOING_SYSTEM
+    assert provider.requests[0].result_schema["properties"]["verdict"]["enum"] == ["propose"]
+
+    monkeypatch.setattr(initiative, "SAME_CODE_WAIT", timedelta(minutes=-5))
+    await tick(provider)
+    assert len(provider.requests) == 2  # past the daily limit
+
+    await set_weekly(session, 92)
+    assert await initiative.next_project(session) is None

@@ -251,6 +251,7 @@ DEFAULT_SETTINGS: dict[str, object] = {
     # Stops at max_weekly_pct of the weekly Claude limit, so the rest stays for me.
     "initiative": {
         "enabled": False,
+        "always": False,
         "max_weekly_pct": 50,
         "max_per_day": 2,
         "max_tasks": 3,

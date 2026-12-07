@@ -178,8 +178,7 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
             + weights.get("failed", 15) * min(count[S.FAILED], 3)
             + weights.get("overdue_milestone", 10) * min(int(overdue or 0), 3)
             + weights.get("budget_burn", 20) * burnt
-            + weights.get("review_rejection_rate", 15)
-            * (rejected / len(reviews) if reviews else 0)
+            + weights.get("review_rejection_rate", 15) * (rejected / len(reviews) if reviews else 0)
         )
         out.append(
             {
@@ -194,9 +193,7 @@ async def overview(session: AsyncSession) -> dict[str, Any]:
                         t.title for t in live if t.completed_at and t.completed_at >= day_ago
                     ],
                     "working": [
-                        t.title
-                        for t in live
-                        if S(t.status) in (S.IN_PROGRESS, S.CHECKS, S.REVIEW)
+                        t.title for t in live if S(t.status) in (S.IN_PROGRESS, S.CHECKS, S.REVIEW)
                     ],
                     "blocked": [
                         f"{t.title}: {t.blocked_reason or ''}"[:200]

@@ -7,6 +7,11 @@ Built to waste nothing. Code decides, without tokens, whether asking is worth it
 - I have looked at its demos (fewer than `max_unseen_demos` unread);
 - main changed since the last answered question (never twice about the same code).
 
+With `initiative.always` the team keeps working up to `max_weekly_pct`: no daily limit, no
+waiting for me to look at demos, the CTO must always propose the next step that develops the
+product (new features that fit it included), and the same code is asked about again after
+`SAME_CODE_WAIT`.
+
 The CTO also sees the app (screenshots from the last demo, no tokens to make them), under
 three rules: only when the interface changed since it last looked; design work only for what
 is plainly broken, never taste; and after one design goal it does not look again until I say
@@ -18,7 +23,7 @@ no follow-up rounds. Callers commit.
 """
 
 import hashlib
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -40,6 +45,7 @@ GOALS_CHARS = 1500
 HISTORY = 20
 PROPOSED = "initiative.proposed"
 MAX_SHOTS = 2
+SAME_CODE_WAIT = timedelta(hours=2)  # `always` mode only
 LOOK_RULE = (
     "Pictures of the app's first page are in your folder: {names}. Read each once. A design "
     "problem counts only if any user would call it broken (overlap, cut off, unreadable, "
@@ -52,6 +58,22 @@ SYSTEM = (
     "You are the CTO. The team is idle. Decide whether one more piece of work is worth its "
     "cost to the product's user. Saying `nothing` is a good answer. Return JSON only."
 )
+KEEP_GOING_SYSTEM = (
+    "You are the CTO. The team is idle and the product must keep developing. Always pick the "
+    "next step that makes it better for its user. Return JSON only."
+)
+PICKY_RULE = (
+    "Verdict `propose` only for something a user would notice: a real bug or untested "
+    "risk, an unmet part of the product goals, a clear usability or design problem. No "
+    "refactoring, docs polish or features the goals do not ask for. Otherwise `nothing`. "
+)
+KEEP_GOING_RULE = (
+    "Verdict is `propose`: a product is never finished. Take the most useful next step: first a "
+    "real bug or an unmet part of the product goals, then reliability, tests of untested paths, "
+    "usability, accessibility or speed, then a new feature that fits what the product is for. "
+    "Nothing already done, no refactoring or docs polish for their own sake, and nothing that "
+    "needs paid services, new accounts or secrets. "
+)
 SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -63,6 +85,13 @@ SCHEMA: dict[str, Any] = {
         "tasks": planning.PLAN_SCHEMA["properties"]["tasks"],
     },
     "required": ["status", "verdict", "why"],
+}
+
+
+KEEP_GOING_SCHEMA: dict[str, Any] = {
+    **SCHEMA,
+    "properties": {**SCHEMA["properties"], "verdict": {"type": "string", "enum": ["propose"]}},
+    "required": ["status", "verdict", "why", "goal", "tasks"],
 }
 
 
@@ -185,6 +214,18 @@ async def _already_asked(session: AsyncSession, project_id: int, sha: str) -> bo
     return run is None or run.status == RunStatus.SUCCEEDED  # a failed question may be retried
 
 
+async def _asked_lately(session: AsyncSession, project_id: int, sha: str) -> bool:
+    """Asked about this same code within `SAME_CODE_WAIT`, however it ended: no tight loop."""
+    recent = await session.scalars(
+        select(Event).where(
+            Event.project_id == project_id,
+            Event.type == ASKED,
+            Event.ts > datetime.now(UTC) - SAME_CODE_WAIT,
+        )
+    )
+    return any((e.data or {}).get("sha") == sha for e in recent.all())
+
+
 async def next_project(session: AsyncSession) -> tuple[int, str] | None:
     """(project_id, main sha) worth asking the CTO about now, or None. No tokens."""
     cfg = await get_setting(session, "initiative")
@@ -193,10 +234,11 @@ async def next_project(session: AsyncSession) -> tuple[int, str] | None:
     used = await weekly_used_pct(session)
     if used is None or used >= float(cfg.get("max_weekly_pct", 50)):
         return None
+    always = bool(cfg.get("always"))
     asked_today = await session.scalar(
         select(func.count(Event.id)).where(Event.type == ASKED, Event.ts >= usage.local_day_start())
     )
-    if int(asked_today or 0) >= int(cfg.get("max_per_day", 2)):
+    if not always and int(asked_today or 0) >= int(cfg.get("max_per_day", 2)):
         return None
     projects = await session.scalars(
         select(Project)
@@ -214,10 +256,13 @@ async def next_project(session: AsyncSession) -> tuple[int, str] | None:
                 Demo.seen_at.is_(None),
             )
         )
-        if int(unseen or 0) >= max_unseen:
+        if not always and int(unseen or 0) >= max_unseen:
             continue
         sha = await head_sha(project)
-        if sha is None or await _already_asked(session, project.id, sha):
+        if sha is None:
+            continue
+        asked = _asked_lately if always else _already_asked
+        if await asked(session, project.id, sha):
             continue
         return project.id, sha
     return None
@@ -232,9 +277,14 @@ async def build_prompt(
         .order_by(Task.id.desc())
         .limit(HISTORY)
     )
+    cfg = await get_setting(session, "initiative")
+    always = bool(cfg.get("always"))
     plans = (
         await session.scalars(
-            select(Plan).where(Plan.project_id == project.id).order_by(Plan.id.desc()).limit(6)
+            select(Plan)
+            .where(Plan.project_id == project.id)
+            .order_by(Plan.id.desc())
+            .limit(HISTORY if always else 6)
         )
     ).all()
     feedback = await session.scalars(
@@ -249,7 +299,6 @@ async def build_prompt(
     def listed(title: str, items: list[str], n: int) -> str | None:
         return f"{title}:\n" + "\n".join(f"- {_clip(i, n)}" for i in items) if items else None
 
-    cfg = await get_setting(session, "initiative")
     tree = planning.repo_tree(Path(project.repo_path))
     parts = [
         f"Project: {project.name}",
@@ -262,10 +311,8 @@ async def build_prompt(
         f"Last smoke check:\n{_clip(smoke, 500)}" if smoke else None,
         planning.team_text(await planning.assignable_agents(session)),
         LOOK_RULE.format(names=", ".join(pictures)) if pictures else BLIND_RULE,
-        "Verdict `propose` only for something a user would notice: a real bug or untested "
-        "risk, an unmet part of the product goals, a clear usability or design problem. No "
-        "refactoring, docs polish or features the goals do not ask for. Otherwise `nothing`. "
-        f"With `propose`: `goal` (one sentence) and at most {int(cfg.get('max_tasks', 3))} "
+        (KEEP_GOING_RULE if always else PICKY_RULE)
+        + f"With `propose`: `goal` (one sentence) and at most {int(cfg.get('max_tasks', 3))} "
         "`tasks` in the plan format (keys i1, i2…, one agent run each, only the agents above, "
         f"milestone null, no review/merge tasks). {planning.CHECK_ONLY_RULE} "
         "Write `goal` and `why` in Georgian. Be brief.",
