@@ -32,6 +32,7 @@ from app.core import (
     repo_map,
     router,
     usage,
+    wiki,
 )
 from app.core import tasks as task_core
 from app.core.context import NO_COMMANDS_NOTE, build_task_prompt
@@ -759,6 +760,17 @@ async def finalize(session: AsyncSession, c: Claim, result: RunResult) -> None:
         else:  # FAILED, LIMIT, TIMEOUT: an agent problem
             await _agent_failed(session, task, outcome, actor, error)
 
+    decisions = (result.result or {}).get("decisions") if outcome == Outcome.SUCCEEDED else None
+    for d in (decisions or [])[:5]:
+        if isinstance(d, dict) and str(d.get("decision") or "").strip():
+            await wiki.add_decision(
+                session,
+                task.project_id,
+                str(d["decision"]),
+                str(d.get("reason") or ""),
+                by=c.agent_key,
+                task_id=task.id,
+            )
     # The agent's own problems become lessons (not outages, limits or my cancel).
     if retry_note is None and outcome in LESSON_OUTCOMES and error:
         await memory.add_lesson(session, task, "run", error)

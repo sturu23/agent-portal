@@ -32,6 +32,9 @@ export type PipelineTask = Schemas["PipelineTask"];
 export type LiveStepFrame = Schemas["LiveStepFrame"];
 export type Demo = Schemas["DemoOut"];
 export type QuickTask = Schemas["QuickOut"];
+export type WikiPage = Schemas["PageOut"];
+export type WikiRevision = Schemas["RevisionOut"];
+export type ProjectKnowledge = Schemas["ProjectKnowledge"];
 
 /** Shapes of the JSON fields of a demo (built by the backend, see app/core/demos.py). */
 export type DemoScreenshot = { app: string; path: string; file: string; title?: string };
@@ -244,6 +247,23 @@ export const api = {
       request<Demo>(`/api/demos/${id}/regenerate`, json("POST", { screenshots })),
     screenshotUrl: (id: number, file: string) =>
       `${API_URL}/api/demos/${id}/screenshots/${encodeURIComponent(file)}`,
+  },
+  knowledge: {
+    pages: (projectId: number | null, q: string) => {
+      const p = new URLSearchParams({ q });
+      if (projectId !== null) p.set("project_id", String(projectId));
+      return request<WikiPage[]>(`/api/knowledge/pages?${p}`);
+    },
+    save: (id: number, body: Schemas["PageWrite"]) =>
+      request<WikiPage>(`/api/knowledge/pages/${id}`, json("PUT", body)),
+    revisions: (id: number) => request<WikiRevision[]>(`/api/knowledge/pages/${id}/revisions`),
+    explain: (body: Schemas["ExplainIn"]) =>
+      request<WikiPage>("/api/knowledge/explain", json("POST", body)),
+    project: (id: number) => request<ProjectKnowledge>(`/api/knowledge/projects/${id}`),
+    addDecision: (id: number, body: Schemas["DecisionIn"]) =>
+      request<unknown>(`/api/knowledge/projects/${id}/decisions`, json("POST", body)),
+    forgetLesson: (id: number) =>
+      request<void>(`/api/knowledge/lessons/${id}`, { method: "DELETE" }),
   },
   usage: () => request<Usage>("/api/usage"),
   worker: {

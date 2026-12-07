@@ -7,6 +7,7 @@ from app.api.routers import (
     approvals,
     demos,
     events,
+    knowledge,
     plans,
     projects,
     quick,
@@ -35,5 +36,6 @@ def register(api: APIRouter) -> None:
         demos,
         usage,
         quick,
+        knowledge,
     ):
         api.include_router(module.router)

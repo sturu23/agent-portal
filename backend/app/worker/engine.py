@@ -14,14 +14,23 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, demos, goals, initiative, pacing, queue, triage, usage
+from app.core import control, demos, goals, initiative, pacing, queue, triage, usage, wiki
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import demo_job, initiator, pipeline, planner, smoker, triager, verifier
+from app.worker import (
+    demo_job,
+    initiator,
+    librarian,
+    pipeline,
+    planner,
+    smoker,
+    triager,
+    verifier,
+)
 from app.worker.previewer import Previews
 
 log = logging.getLogger("worker")
@@ -33,6 +42,8 @@ SMOKE_KEY_BASE = 3_000_000
 DEMO_KEY_BASE = 4_000_000
 FEEDBACK_KEY_BASE = 5_000_000
 INITIATIVE_KEY_BASE = 6_000_000
+LIBRARIAN_KEY_BASE = 7_000_000
+EXPLAIN_KEY_BASE = 8_000_000
 
 
 def plan_key(plan_id: int) -> int:
@@ -61,6 +72,14 @@ def feedback_key(demo_id: int) -> int:
 
 def initiative_key(project_id: int) -> int:
     return -(INITIATIVE_KEY_BASE + project_id)
+
+
+def librarian_key(project_id: int) -> int:
+    return -(LIBRARIAN_KEY_BASE + project_id)
+
+
+def explain_key(page_id: int) -> int:
+    return -(EXPLAIN_KEY_BASE + page_id)
 
 
 class ProviderUnavailable(RuntimeError):
@@ -241,12 +260,19 @@ class Worker:
             feedback_ids = [
                 i for i in await demos.feedback_pending(s) if feedback_key(i) not in self.running
             ]
-            cto_jobs = plan_ids or verify_ids or triage_ids or smoke_ids or demo_ids or feedback_ids
-            idea = None  # own initiative: only when nothing at all is going on
+            explain_ids = [
+                i for i in await wiki.pending_explanations(s) if explain_key(i) not in self.running
+            ]
+            cto_jobs = (
+                plan_ids or verify_ids or triage_ids or smoke_ids or demo_ids or feedback_ids
+            ) or explain_ids
+            idea = tidy = None  # wiki and own initiative: only when nothing is going on
             if not cto_jobs and await queue.rebuild(s) == 0:
                 if not api and not self.running and slots > 0:
-                    idea = await initiative.next_project(s)
-                if idea is None:
+                    tidy = await wiki.next_for_librarian(s)
+                    if tidy is None:
+                        idea = await initiative.next_project(s)
+                if idea is None and tidy is None:
                     return []
             try:
                 factory = self.api_provider_factory if api else None
@@ -257,6 +283,10 @@ class Worker:
                 return []
 
         started = []
+        if tidy is not None:
+            t = asyncio.create_task(self._job(librarian.notes, provider, tidy, librarian_key))
+            self.running[librarian_key(tidy)] = t
+            return [t]
         if idea is not None:
             t = asyncio.create_task(self._initiate(provider, *idea))
             self.running[initiative_key(idea[0])] = t
@@ -277,6 +307,11 @@ class Worker:
         for plan_id in smoke_ids[: max(slots, 0)]:  # no tokens: runs the finished app
             t = asyncio.create_task(self._smoke(plan_id))
             self.running[smoke_key(plan_id)] = t
+            started.append(t)
+            slots -= 1
+        for page_id in explain_ids[: max(slots, 0)]:  # I clicked "Explain this to me"
+            t = asyncio.create_task(self._job(librarian.explain, provider, page_id, explain_key))
+            self.running[explain_key(page_id)] = t
             started.append(t)
             slots -= 1
         for demo_id in feedback_ids[: max(slots, 0)]:  # I am waiting for these
@@ -366,7 +401,7 @@ class Worker:
         try:
             await fn(self.sm, provider, demo_id, self.active_run_ids)
         except Exception:
-            log.exception("%s of demo %s crashed", fn.__name__, demo_id)
+            log.exception("%s %s crashed", fn.__name__, demo_id)
         finally:
             self.running.pop(key(demo_id), None)
 

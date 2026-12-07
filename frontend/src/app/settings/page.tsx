@@ -33,6 +33,7 @@ const DESCRIPTIONS: Record<string, string> = {
   autopilot: "Autopilot master switch (also at the top of this page).",
   initiative:
     "Own initiative: when idle the CTO may start a goal. Stops at max_weekly_pct of the weekly limit, max_per_day questions, max_tasks per goal, and while max_unseen_demos demos are unread.",
+  wiki: "Knowledge wiki: the Librarian (Haiku) writes project pages while the team is idle, once a day at most. language = page language.",
   approvals: "Approval gates and the token threshold that requires approval before a run.",
   context: "Context pack size limits and memory settings.",
   router: "Model routing rules, escalation chain and Opus over-budget behaviour.",

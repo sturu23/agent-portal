@@ -256,6 +256,9 @@ DEFAULT_SETTINGS: dict[str, object] = {
         "max_tasks": 3,
         "max_unseen_demos": 2,
     },
+    # Knowledge wiki (app.core.wiki): the Librarian (Haiku) rewrites the project pages while
+    # the team is idle, at most once a day per project.
+    "wiki": {"enabled": False, "language": "Georgian"},
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,
