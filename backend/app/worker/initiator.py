@@ -55,7 +55,7 @@ async def execute(
             reason="CTO own initiative",
             message=f"The team is idle: the CTO looks for useful work in {project.name}",
             event=initiative.ASKED,
-            data={"sha": sha, "ui": mark},
+            data={"sha": sha, "ui": mark, "always": bool(cfg.get("always"))},
         )
         await commit(session)
 

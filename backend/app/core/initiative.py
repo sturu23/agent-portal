@@ -215,7 +215,8 @@ async def _already_asked(session: AsyncSession, project_id: int, sha: str) -> bo
 
 
 async def _asked_lately(session: AsyncSession, project_id: int, sha: str) -> bool:
-    """Asked about this same code within `SAME_CODE_WAIT`, however it ended: no tight loop."""
+    """Asked (in this mode) about this same code within `SAME_CODE_WAIT`, however it ended:
+    no tight loop. Questions from before `always` was switched on do not count."""
     recent = await session.scalars(
         select(Event).where(
             Event.project_id == project_id,
@@ -223,7 +224,7 @@ async def _asked_lately(session: AsyncSession, project_id: int, sha: str) -> boo
             Event.ts > datetime.now(UTC) - SAME_CODE_WAIT,
         )
     )
-    return any((e.data or {}).get("sha") == sha for e in recent.all())
+    return any((e.data or {}).get("always") and e.data.get("sha") == sha for e in recent.all())
 
 
 async def next_project(session: AsyncSession) -> tuple[int, str] | None:
