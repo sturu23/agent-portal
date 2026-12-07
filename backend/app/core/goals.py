@@ -101,6 +101,7 @@ async def mark_ready(session: AsyncSession) -> list[int]:
     moved = []
     for plan in (await session.scalars(q)).all():
         project = await session.get(Project, plan.project_id)
+        own = bool((plan.verification or {}).get("initiative"))  # no CTO check for these
         if project is not None and smoke.enabled(project.config or {}, smoke_cfg):
             plan.status = P.SMOKE
             emit(
@@ -111,7 +112,7 @@ async def mark_ready(session: AsyncSession) -> list[int]:
                 message=f"All tasks of plan #{plan.id} are closed: QA smoke-checks the app",
                 data={"plan_id": plan.id, "round": plan.rounds},
             )
-        elif verify:
+        elif verify and not own:
             plan.status = P.VERIFYING
             emit(
                 session,
@@ -128,7 +129,7 @@ async def mark_ready(session: AsyncSession) -> list[int]:
                 "goal.completed",
                 actor="system",
                 project_id=plan.project_id,
-                message=f"Plan #{plan.id} finished (verification is off)",
+                message=f"Plan #{plan.id} finished (no CTO verification)",
                 data={"plan_id": plan.id},
             )
             await demos.goal_completed(session, plan)
@@ -199,7 +200,7 @@ async def after_smoke(
             data={"plan_id": plan.id},
         )
     # passed, nothing to run, or no rounds left: the CTO judges (it sees the smoke report)
-    if bool(cfg.get("verify", True)):
+    if bool(cfg.get("verify", True)) and not v.get("initiative"):
         plan.status = P.VERIFYING
     else:
         plan.status, plan.decided_at = P.COMPLETED, datetime.now(UTC)

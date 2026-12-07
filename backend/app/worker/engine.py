@@ -14,14 +14,14 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import get_settings
-from app.core import control, demos, goals, pacing, queue, triage, usage
+from app.core import control, demos, goals, initiative, pacing, queue, triage, usage
 from app.core import tasks as task_core
 from app.core.events import commit, emit
 from app.core.providers.base import Provider
 from app.core.settings_store import get_setting
 from app.db.enums import PlanStatus, ProjectStatus, RunKind, RunStatus, TaskStatus
 from app.db.models import Plan, Project, Run, Task
-from app.worker import demo_job, pipeline, planner, smoker, triager, verifier
+from app.worker import demo_job, initiator, pipeline, planner, smoker, triager, verifier
 from app.worker.previewer import Previews
 
 log = logging.getLogger("worker")
@@ -32,6 +32,7 @@ TRIAGE_KEY_BASE = 2_000_000
 SMOKE_KEY_BASE = 3_000_000
 DEMO_KEY_BASE = 4_000_000
 FEEDBACK_KEY_BASE = 5_000_000
+INITIATIVE_KEY_BASE = 6_000_000
 
 
 def plan_key(plan_id: int) -> int:
@@ -56,6 +57,10 @@ def demo_key(demo_id: int) -> int:
 
 def feedback_key(demo_id: int) -> int:
     return -(FEEDBACK_KEY_BASE + demo_id)
+
+
+def initiative_key(project_id: int) -> int:
+    return -(INITIATIVE_KEY_BASE + project_id)
 
 
 class ProviderUnavailable(RuntimeError):
@@ -237,8 +242,12 @@ class Worker:
                 i for i in await demos.feedback_pending(s) if feedback_key(i) not in self.running
             ]
             cto_jobs = plan_ids or verify_ids or triage_ids or smoke_ids or demo_ids or feedback_ids
+            idea = None  # own initiative: only when nothing at all is going on
             if not cto_jobs and await queue.rebuild(s) == 0:
-                return []
+                if not api and not self.running and slots > 0:
+                    idea = await initiative.next_project(s)
+                if idea is None:
+                    return []
             try:
                 factory = self.api_provider_factory if api else None
                 provider = (factory or self.provider_factory)()
@@ -248,6 +257,10 @@ class Worker:
                 return []
 
         started = []
+        if idea is not None:
+            t = asyncio.create_task(self._initiate(provider, *idea))
+            self.running[initiative_key(idea[0])] = t
+            return [t]
         for plan_id in plan_ids[:slots]:  # plans first: I am waiting for them
             key = plan_key(plan_id)  # CTO jobs share the running map with tasks (negative keys)
             if key in self.running:
@@ -310,6 +323,14 @@ class Worker:
             log.exception("plan %s crashed", plan_id)
         finally:
             self.running.pop(plan_key(plan_id), None)
+
+    async def _initiate(self, provider: Provider, project_id: int, sha: str) -> None:
+        try:
+            await initiator.execute(self.sm, provider, project_id, sha, self.active_run_ids)
+        except Exception:
+            log.exception("own initiative for project %s crashed", project_id)
+        finally:
+            self.running.pop(initiative_key(project_id), None)
 
     async def _verify(self, provider: Provider, plan_id: int) -> None:
         try:

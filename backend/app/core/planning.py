@@ -52,7 +52,8 @@ WEB_TEXT_RE = re.compile(
 TEAM_RULES = (
     "Tasks that need the web (research, look-ups online) go only to the researcher; if it "
     "is not listed, do not plan them: ask me instead. Prefer small tasks: one clear result "
-    "each, doable in under ~10 agent rounds; split anything bigger."
+    "each, doable in under ~10 agent rounds; split anything bigger. Tasks run in parallel: "
+    "split by files where you can and use depends_on only when a task needs another's code."
 )
 
 

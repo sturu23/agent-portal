@@ -57,6 +57,18 @@ def validate_setting(key: str, value: Any) -> None:
                 raise Invalid(f"goals.{k} must be an integer from 0 to 20")
     if key == "autopilot" and not isinstance(value.get("enabled", True), bool):
         raise Invalid("autopilot.enabled must be true or false")
+    if key == "initiative":
+        if not isinstance(value.get("enabled", False), bool):
+            raise Invalid("initiative.enabled must be true or false")
+        for k, lo, hi in (
+            ("max_weekly_pct", 1, 100),
+            ("max_per_day", 1, 24),
+            ("max_tasks", 1, 10),
+            ("max_unseen_demos", 1, 20),
+        ):
+            v = value.get(k, lo)
+            if not isinstance(v, int) or isinstance(v, bool) or not lo <= v <= hi:
+                raise Invalid(f"initiative.{k} must be an integer from {lo} to {hi}")
     if key == "demos":
         for k, lo, hi in (
             ("max_screenshots", 0, 20),

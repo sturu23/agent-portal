@@ -258,6 +258,16 @@ you: a CTO triage that **escalates** a blocked task, and a goal that reached
 show an **Autopilot** badge; a gate you switch on in Project → Settings → Pipeline still
 applies (and removes the badge).
 
+**Own initiative (off by default).** Settings → **Own initiative**: when the whole team is idle,
+the CTO may start the next goal of a project by itself. Code decides first, without tokens: the
+project has goals and no unfinished work, main changed since the last answer, you are not sitting
+on unread demos, and weekly Claude usage is below `initiative.max_weekly_pct` (50). Then one
+tool-less CTO run answers "nothing" or a goal with at most `max_tasks` tasks, at most
+`max_per_day` times a day. The CTO also looks at the last demo's screenshots, only when the
+interface changed; it starts design work only for what is plainly broken, and after one design
+goal it does not look again until you say something. These goals get checks, review and the smoke check, but no CTO
+verification rounds. Project approval gates still apply.
+
 **Gates** (autopilot off, or switched on per project). Plan and merge approval (per project),
 runs estimated above the cost threshold, and Opus beyond its daily budget all wait in
 **Approvals**.

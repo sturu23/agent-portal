@@ -247,6 +247,15 @@ DEFAULT_SETTINGS: dict[str, object] = {
     # Autopilot: no plan / merge / cost / Opus approvals, the CTO decides goals. Only a CTO
     # triage escalation and a goal at max_goal_rounds ask me (app.core.autopilot).
     "autopilot": {"enabled": True},
+    # Own initiative (app.core.initiative): when idle the CTO may start a goal by itself.
+    # Stops at max_weekly_pct of the weekly Claude limit, so the rest stays for me.
+    "initiative": {
+        "enabled": False,
+        "max_weekly_pct": 50,
+        "max_per_day": 2,
+        "max_tasks": 3,
+        "max_unseen_demos": 2,
+    },
     "approvals": {
         "approve_plan": True,
         "approve_merge": True,
