@@ -71,10 +71,10 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label>Project</Label>
+          <Label>პროექტი</Label>
           <Select value={projectId} onValueChange={(v) => { if (v) { setProjectId(v); setDeps([]); } }}>
             <SelectTrigger className="w-full">
-              <SelectValue placeholder="Choose a project" />
+              <SelectValue placeholder="აირჩიე პროექტი" />
             </SelectTrigger>
             <SelectContent>
               {projects.data?.map((p) => (
@@ -86,10 +86,10 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label>Agent</Label>
+          <Label>აგენტი</Label>
           <Select value={agentId} onValueChange={(v) => v && setAgentId(v)}>
             <SelectTrigger className="w-full">
-              <SelectValue placeholder="Assign an agent" />
+              <SelectValue placeholder="აირჩიე აგენტი" />
             </SelectTrigger>
             <SelectContent>
               {enabledAgents.map((a) => (
@@ -101,25 +101,25 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
           </Select>
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="title">Title</Label>
+          <Label htmlFor="title">სათაური</Label>
           <Input id="title" required maxLength={300} value={title} onChange={(e) => setTitle(e.target.value)} />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="desc">Description</Label>
+          <Label htmlFor="desc">აღწერა</Label>
           <Textarea id="desc" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} />
         </div>
         <div className="space-y-1.5 sm:col-span-2">
-          <Label htmlFor="criteria">Acceptance criteria</Label>
+          <Label htmlFor="criteria">რა უნდა შესრულდეს</Label>
           <Textarea
             id="criteria"
             rows={3}
-            placeholder="One per line"
+            placeholder="თითო ხაზზე ერთი"
             value={criteria}
             onChange={(e) => setCriteria(e.target.value)}
           />
         </div>
         <div className="space-y-1.5">
-          <Label>Priority</Label>
+          <Label>პრიორიტეტი</Label>
           <Select value={priority} onValueChange={(v) => v && setPriority(v)}>
             <SelectTrigger className="w-full">
               <SelectValue />
@@ -135,7 +135,7 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
           </Select>
         </div>
         <div className="space-y-1.5">
-          <Label>Model</Label>
+          <Label>მოდელი</Label>
           <Select value={model} onValueChange={(v) => v && setModel(v)}>
             <SelectTrigger className="w-full">
               <SelectValue />
@@ -154,7 +154,7 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
         </div>
         {candidates.length > 0 && (
           <div className="space-y-2 sm:col-span-2">
-            <Label>Depends on</Label>
+            <Label>რომელ ტასკს ელოდოს</Label>
             <div className="grid max-h-36 gap-1.5 overflow-y-auto sm:grid-cols-2">
               {candidates.map((t) => (
                 <label key={t.id} className="flex items-center gap-2 text-sm">
@@ -174,15 +174,15 @@ export function TaskForm({ defaultProjectId, pending, onSubmit, onCancel }: Prop
         )}
         <label className="flex items-center gap-2 text-sm sm:col-span-2">
           <Checkbox checked={runNow} onCheckedChange={(on) => setRunNow(on === true)} />
-          Run as soon as dependencies are done
+          გაეშვას, როგორც კი წინა ტასკები დასრულდება
         </label>
       </div>
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" onClick={onCancel}>
-          Cancel
+          გაუქმება
         </Button>
         <Button type="submit" disabled={pending || !pid || !title.trim()}>
-          {pending ? "Creating…" : "Create task"}
+          {pending ? "იქმნება…" : "ტასკის შექმნა"}
         </Button>
       </div>
     </form>

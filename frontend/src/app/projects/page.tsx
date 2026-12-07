@@ -19,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { ka } from "@/lib/labels";
 import { api } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 
@@ -30,7 +31,7 @@ export default function ProjectsPage() {
     mutationFn: api.projects.create,
     onSuccess: (p) => {
       qc.invalidateQueries({ queryKey: ["projects"] });
-      toast.success(`Project '${p.name}' created`);
+      toast.success(`პროექტი „${p.name}“ შეიქმნა`);
       setOpen(false);
     },
     onError: (e) => toast.error(e.message),
@@ -39,11 +40,11 @@ export default function ProjectsPage() {
   return (
     <>
       <PageHeader
-        title="Projects"
-        description="Each project points at a git repository on this machine."
+        title="პროექტები"
+        description="თითო პროექტი ამ კომპიუტერის ერთი git საქაღალდეა."
         actions={
           <Button onClick={() => setOpen(true)}>
-            <Plus className="size-4" /> New project
+            <Plus className="size-4" /> ახალი პროექტი
           </Button>
         }
       />
@@ -52,7 +53,7 @@ export default function ProjectsPage() {
       {projects.isError && <ErrorBox error={projects.error} />}
       {projects.data?.length === 0 && (
         <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-          No projects yet. Create one to point the team at a repository.
+          პროექტები ჯერ არ არის. შექმენი, რომ გუნდს სამუშაო ჰქონდეს.
         </div>
       )}
 
@@ -65,7 +66,7 @@ export default function ProjectsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">{p.name}</span>
-                    <Badge variant={p.status === "active" ? "secondary" : "outline"}>{p.status}</Badge>
+                    <Badge variant={p.status === "active" ? "secondary" : "outline"}>{ka(p.status)}</Badge>
                     <AutopilotBadge on={p.autopilot} />
                   </div>
                   <div className="truncate font-mono text-xs text-muted-foreground">
@@ -73,10 +74,10 @@ export default function ProjectsPage() {
                   </div>
                 </div>
                 <div className="text-right text-xs text-muted-foreground">
-                  <div>Health {p.health_score ?? "—"}</div>
+                  <div>ჯანმრთელობა {p.health_score ?? "—"}</div>
                   <div>
                     Budget{" "}
-                    {p.daily_token_budget != null ? formatTokens(p.daily_token_budget) : "default"}
+                    {p.daily_token_budget != null ? formatTokens(p.daily_token_budget) : "საერთო"}
                   </div>
                 </div>
               </CardContent>
@@ -88,13 +89,13 @@ export default function ProjectsPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>New project</DialogTitle>
-            <DialogDescription>Create a new git repo for it, or point to an existing one.</DialogDescription>
+            <DialogTitle>ახალი პროექტი</DialogTitle>
+            <DialogDescription>შექმენი ახალი git საქაღალდე ან მიუთითე არსებული.</DialogDescription>
           </DialogHeader>
           <ProjectForm
             isNew
             initial={toFormValues()}
-            submitLabel="Create project"
+            submitLabel="პროექტის შექმნა"
             pending={create.isPending}
             onSubmit={(v) => create.mutate(toPayload(v))}
             onCancel={() => setOpen(false)}

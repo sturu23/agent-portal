@@ -58,7 +58,7 @@ export function PipelineSettings({ project }: { project: Project }) {
     },
     onSuccess: (p) => {
       qc.setQueryData(["projects", project.id], p);
-      toast.success("Pipeline settings saved");
+      toast.success("შენახულია");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -66,42 +66,42 @@ export function PipelineSettings({ project }: { project: Project }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Pipeline</CardTitle>
+        <CardTitle>ეტაპები</CardTitle>
       </CardHeader>
       <CardContent className="space-y-4 text-sm">
         <div className="flex items-center gap-3">
           <Switch checked={plan} onCheckedChange={setPlan} id="gate-plan" />
-          <Label htmlFor="gate-plan">I approve the CTO&apos;s plan before tasks start</Label>
+          <Label htmlFor="gate-plan">CTO-ს გეგმას მე ვამტკიცებ, სანამ ტასკები დაიწყება</Label>
         </div>
         <div className="flex items-center gap-3">
           <Switch checked={merge} onCheckedChange={setMerge} id="gate-merge" />
           <Label htmlFor="gate-merge">
-            I approve each merge into the default branch (off = merge automatically after review)
+            თითო შეერთებას მე ვამტკიცებ (გამორთული = შემოწმების შემდეგ თავისით ერთდება)
           </Label>
         </div>
         <div className="flex items-center gap-3">
           <Switch checked={pauseAfterDemo} onCheckedChange={setPauseAfterDemo} id="demo-pause" />
           <Label htmlFor="demo-pause">
-            Pause after demo until I give feedback (the project waits after each milestone / goal demo)
+            დემოს შემდეგ პაუზა, სანამ აზრს არ დავწერ
           </Label>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="checks">Check commands</Label>
+          <Label htmlFor="checks">შესამოწმებელი ბრძანებები</Label>
           <Textarea
             id="checks"
             value={checks}
             onChange={(e) => setChecks(e.target.value)}
             rows={3}
             className="font-mono text-xs"
-            placeholder={"Empty = auto-detect (ruff, pytest, npm lint/typecheck/test).\nOne per line: name: command  @ folder\nunit: python -m pytest -q  @ backend"}
+            placeholder={"ცარიელი = თავისით პოულობს (ruff, pytest, npm lint/typecheck/test).\nთითო ხაზზე: სახელი: ბრძანება  @ საქაღალდე\nunit: python -m pytest -q  @ backend"}
           />
           <p className="text-xs text-muted-foreground">
-            `python` runs in the project&apos;s own venv. Dependencies install automatically when
-            requirements/pyproject/package files change.
+            `python` პროექტის საკუთარ venv-ში ეშვება. დამოკიდებულებები თავისით ყენდება, როცა
+            requirements/pyproject/package ფაილები იცვლება.
           </p>
         </div>
         <Button size="sm" disabled={save.isPending} onClick={() => save.mutate()}>
-          Save pipeline settings
+          შენახვა
         </Button>
       </CardContent>
     </Card>

@@ -47,7 +47,7 @@ function ProjectPageInner() {
       qc.setQueryData(["projects", id], p);
       qc.invalidateQueries({ queryKey: ["projects"] });
       qc.invalidateQueries({ queryKey: ["events"] });
-      toast.success("Saved");
+      toast.success("შენახულია");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -55,7 +55,7 @@ function ProjectPageInner() {
     mutationFn: () => api.projects.remove(id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["projects"] });
-      toast.success("Project deleted");
+      toast.success("პროექტი წაიშალა");
       router.push("/projects");
     },
     onError: (e) => toast.error(e.message),
@@ -68,7 +68,7 @@ function ProjectPageInner() {
   return (
     <>
       <Link href="/projects" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Projects
+        <ArrowLeft className="size-4" /> პროექტები
       </Link>
       <PageHeader
         title={p.name}
@@ -80,7 +80,7 @@ function ProjectPageInner() {
         }
         actions={
           <Button variant="destructive" onClick={() => setConfirmDelete(true)}>
-            <Trash2 className="size-4" /> Delete
+            <Trash2 className="size-4" /> წაშლა
           </Button>
         }
       />
@@ -91,11 +91,11 @@ function ProjectPageInner() {
 
       <Tabs defaultValue="goals">
         <TabsList>
-          <TabsTrigger value="goals">Goals &amp; plans</TabsTrigger>
-          <TabsTrigger value="board">Board</TabsTrigger>
-          <TabsTrigger value="graph">Graph</TabsTrigger>
-          <TabsTrigger value="settings">Settings</TabsTrigger>
-          <TabsTrigger value="activity">Activity</TabsTrigger>
+          <TabsTrigger value="goals">მიზნები და გეგმები</TabsTrigger>
+          <TabsTrigger value="board">დაფა</TabsTrigger>
+          <TabsTrigger value="graph">გრაფი</TabsTrigger>
+          <TabsTrigger value="settings">პარამეტრები</TabsTrigger>
+          <TabsTrigger value="activity">აქტივობა</TabsTrigger>
         </TabsList>
         <TabsContent value="goals" className="pt-4">
           <PlanPanel projectId={id} />
@@ -107,7 +107,7 @@ function ProjectPageInner() {
               <ProjectForm
                 key={p.updated_at}
                 initial={toFormValues(p)}
-                submitLabel="Save changes"
+                submitLabel="შენახვა"
                 pending={update.isPending}
                 onSubmit={(v) => update.mutate(v)}
               />
@@ -123,10 +123,10 @@ function ProjectPageInner() {
         <TabsContent value="activity" className="pt-4">
           <Card>
             <CardHeader>
-              <CardTitle>Recent activity</CardTitle>
+              <CardTitle>ბოლო მოვლენები</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
-              {events.data?.length === 0 && <p className="text-muted-foreground">No events yet.</p>}
+              {events.data?.length === 0 && <p className="text-muted-foreground">მოვლენები ჯერ არ არის.</p>}
               {events.data?.map((e) => (
                 <div key={e.id} className="flex justify-between gap-4">
                   <span>{e.message}</span>
@@ -141,18 +141,18 @@ function ProjectPageInner() {
       <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Delete project “{p.name}”?</DialogTitle>
+            <DialogTitle>წაიშალოს პროექტი „{p.name}“?</DialogTitle>
             <DialogDescription>
-              This removes the project and its milestones, tasks and runs from the portal. Your git
-              repository on disk is not touched.
+              პორტალიდან წაიშლება პროექტი, მისი ეტაპები, ტასკები და გაშვებები. დისკზე შენი git
+              საქაღალდე ხელუხლებელი რჩება.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setConfirmDelete(false)}>
-              Cancel
+              გაუქმება
             </Button>
             <Button variant="destructive" disabled={remove.isPending} onClick={() => remove.mutate()}>
-              Delete project
+              პროექტის წაშლა
             </Button>
           </DialogFooter>
         </DialogContent>

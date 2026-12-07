@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 
 import { LoadingRows } from "@/components/page";
+import { ka } from "@/lib/labels";
 import { api, type Task } from "@/lib/api";
 
 /** Dependency graph as columns: a task sits one column after its deepest dependency. */
@@ -28,20 +29,20 @@ export function TaskGraph({ projectId }: { projectId: number }) {
   };
   const columns: Task[][] = [];
   for (const t of [...all].sort((a, b) => a.id - b.id)) (columns[level(t)] ??= []).push(t);
-  if (!all.length) return <p className="text-sm text-muted-foreground">No tasks yet.</p>;
+  if (!all.length) return <p className="text-sm text-muted-foreground">ტასკები ჯერ არ არის.</p>;
   return (
     <div className="flex gap-4 overflow-x-auto pb-2">
       {columns.map((column, i) => (
         <div key={i} className="w-60 shrink-0 space-y-2">
-          <p className="text-xs text-muted-foreground">Step {i + 1}</p>
+          <p className="text-xs text-muted-foreground">ნაბიჯი {i + 1}</p>
           {column.map((t) => (
             <Link key={t.id} href={`/tasks/${t.id}`} className="block rounded-md border p-2 text-sm hover:bg-accent/40">
               <p>
                 #{t.id} {t.title}
               </p>
               <p className="text-xs text-muted-foreground">
-                {t.status}
-                {t.depends_on?.length ? ` · after ${t.depends_on.map((d) => `#${d}`).join(", ")}` : ""}
+                {ka(t.status)}
+                {t.depends_on?.length ? ` · ჯერ: ${t.depends_on.map((d) => `#${d}`).join(", ")}` : ""}
               </p>
             </Link>
           ))}

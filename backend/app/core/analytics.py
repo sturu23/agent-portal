@@ -92,8 +92,8 @@ async def efficiency(session: AsyncSession, days: int = 30) -> dict[str, Any]:
         {"agent": a, "complexity": c, "model": m, **dict(v)} for (a, c, m), v in routes.items()
     ]
     advice = [
-        f"{s['model']} succeeded {s['succeeded']}/{s['runs']} times on {s['agent']} tasks of "
-        f"complexity {s['complexity']}: {CHEAPER[s['model']]} may be enough."
+        f"{s['agent']}, სირთულე {s['complexity']}: {s['model']} წარმატებული იყო "
+        f"{s['succeeded']}/{s['runs']}. შესაძლოა {CHEAPER[s['model']]} საკმარისი იყოს (უფრო იაფია)."
         for s in stats
         if s["model"] in CHEAPER
         and s["runs"] >= MIN_RUNS_FOR_ADVICE

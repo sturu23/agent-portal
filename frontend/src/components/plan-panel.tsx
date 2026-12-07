@@ -14,6 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import { WorkerPausedBanner } from "@/components/worker-paused-banner";
+import { ka } from "@/lib/labels";
 import { api, type Plan, type PlanBody } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,10 +47,10 @@ function PlanReview({ plan }: { plan: Plan }) {
       qc.invalidateQueries({ queryKey: ["approvals"] });
       toast.success(
         approve
-          ? `Plan approved: ${tasks.length} tasks scheduled`
+          ? `გეგმა დამტკიცდა: ${tasks.length} ტასკი დაიგეგმა`
           : note
-            ? "Plan rejected; the CTO plans again with your note"
-            : "Plan rejected",
+            ? "გეგმა უარყოფილია; CTO შენი შენიშვნით თავიდან დაგეგმავს"
+            : "გეგმა უარყოფილია",
       );
       setNote("");
     },
@@ -75,13 +76,13 @@ function PlanReview({ plan }: { plan: Plan }) {
       <CardContent className="space-y-4 text-sm">
         {(plan.status === "queued" || plan.status === "planning") && (
           <p className="text-muted-foreground">
-            {plan.status === "queued" ? "Waiting for the worker…" : "The CTO is planning…"}
+            {plan.status === "queued" ? "რიგს ელოდება…" : "CTO გეგმავს…"}
           </p>
         )}
         {plan.error && <ErrorBox error={plan.error} />}
         {plan.status === "failed" && (
           <Button size="sm" variant="outline" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            <RotateCcw className="size-3.5" /> Plan again
+            <RotateCcw className="size-3.5" /> თავიდან დაგეგმვა
           </Button>
         )}
         {body.summary && <p>{body.summary}</p>}
@@ -92,11 +93,11 @@ function PlanReview({ plan }: { plan: Plan }) {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-10">#</TableHead>
-                  <TableHead>Task</TableHead>
-                  <TableHead>Agent</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead>Score</TableHead>
-                  <TableHead>After</TableHead>
+                  <TableHead>ტასკი</TableHead>
+                  <TableHead>აგენტი</TableHead>
+                  <TableHead>მოდელი</TableHead>
+                  <TableHead>შეფასება</TableHead>
+                  <TableHead>რის შემდეგ</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -117,7 +118,7 @@ function PlanReview({ plan }: { plan: Plan }) {
                       )}
                       {t.labels?.includes("sensitive") && (
                         <Badge variant="outline" className="mt-1 border-red-700 text-[0.8125rem] text-red-400">
-                          sensitive
+                          ფრთხილად
                         </Badge>
                       )}
                     </TableCell>
@@ -126,7 +127,7 @@ function PlanReview({ plan }: { plan: Plan }) {
                       <ModelBadge model={previewModel(t.complexity, t.risk)} reason={t.reason} />
                     </TableCell>
                     <TableCell className="whitespace-normal text-xs" title={t.reason}>
-                      c{t.complexity} · <span className={RISK_STYLE[t.risk]}>{t.risk}</span>
+                      c{t.complexity} · <span className={RISK_STYLE[t.risk]}>{ka(t.risk)}</span>
                       {t.reason && <div className="text-muted-foreground">{t.reason}</div>}
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
@@ -144,24 +145,24 @@ function PlanReview({ plan }: { plan: Plan }) {
             <Textarea
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder="Optional note. Rejecting with a note makes the CTO plan again with it."
+              placeholder="შენიშვნა (არასავალდებულო). შენიშვნით უარყოფისას CTO თავიდან დაგეგმავს."
               rows={2}
             />
             <div className="flex gap-2">
               <Button disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-                <Check className="size-4" /> Approve plan · start {tasks.length} tasks
+                <Check className="size-4" /> დამტკიცება · {tasks.length} ტასკის დაწყება
               </Button>
               <Button variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
-                <X className="size-4" /> {note ? "Reject & re-plan" : "Reject"}
+                <X className="size-4" /> {note ? "უარი და თავიდან დაგეგმვა" : "უარყოფა"}
               </Button>
             </div>
           </div>
         )}
         <PlanDemos plan={plan} />
         {plan.feedback && plan.status === "rejected" && (
-          <p className="text-xs text-muted-foreground">Your note: {plan.feedback}</p>
+          <p className="text-xs text-muted-foreground">შენი შენიშვნა: {plan.feedback}</p>
         )}
-        <p className="text-xs text-muted-foreground">Created {timeAgo(plan.created_at)}</p>
+        <p className="text-xs text-muted-foreground">შეიქმნა {timeAgo(plan.created_at)}</p>
       </CardContent>
     </Card>
   );
@@ -177,7 +178,7 @@ function PlanDemos({ plan }: { plan: Plan }) {
   if (!demos.data?.length) return null;
   return (
     <div className="space-y-2">
-      <h4 className="text-sm font-semibold">Demos</h4>
+      <h4 className="text-sm font-semibold">დემოები</h4>
       {demos.data.map((d) => (
         <DemoCard key={d.id} demo={d} />
       ))}
@@ -200,26 +201,26 @@ function PlanStatusLine({ plan, paused }: { plan: Plan; paused: boolean }) {
         <div className={cn(box, paused ? "border-amber-700/60 text-amber-300" : "text-muted-foreground")}>
           <Clock className="size-4" />
           {paused
-            ? "Waiting: the worker is paused, planning starts when it resumes."
-            : "Queued: the CTO starts in a moment…"}
+            ? "ელოდება: მუშაობა შეჩერებულია, გაგრძელებისას დაიგეგმება."
+            : "რიგშია: CTO მალე დაიწყებს…"}
         </div>
       );
     case "planning":
       return (
         <div className={cn(box, "border-violet-700/60 text-violet-200")}>
-          <Loader2 className="size-4 animate-spin" /> The CTO is planning… (usually 1–3 minutes)
+          <Loader2 className="size-4 animate-spin" /> CTO გეგმავს… (ჩვეულებრივ 1–3 წუთი)
         </div>
       );
     case "pending_approval":
       return (
         <div className={cn(box, "border-emerald-700/60 text-emerald-300")}>
-          <CircleCheck className="size-4" /> Plan ready: {n} tasks. Review it below and approve to start the team.
+          <CircleCheck className="size-4" /> გეგმა მზადაა: {n} ტასკი. ნახე ქვემოთ და დაამტკიცე, რომ გუნდმა დაიწყოს.
         </div>
       );
     case "approved":
       return (
         <div className={cn(box, "text-emerald-300")}>
-          <CircleCheck className="size-4" /> Plan approved: {n} tasks created
+          <CircleCheck className="size-4" /> გეგმა დამტკიცდა: {n} ტასკი შეიქმნა
           {plan.rounds > 0 && ` + follow-up round ${plan.rounds}`}. Follow them on the Board tab
           {paused && <span className="text-amber-300"> (worker paused: nothing runs until it resumes)</span>}.
         </div>
@@ -227,42 +228,42 @@ function PlanStatusLine({ plan, paused }: { plan: Plan; paused: boolean }) {
     case "smoke":
       return (
         <div className={cn(box, "border-violet-700/60 text-violet-200")}>
-          <Loader2 className="size-4 animate-spin" /> All tasks are merged: QA is starting the app to smoke-check it…
+          <Loader2 className="size-4 animate-spin" /> ყველა ტასკი შეერთდა: აპი ეშვება შესამოწმებლად…
         </div>
       );
     case "verifying":
       return (
         <div className={cn(box, "border-violet-700/60 text-violet-200")}>
-          <Loader2 className="size-4 animate-spin" /> All tasks are closed: the CTO is checking the goal
-          {plan.rounds > 0 && ` (after ${plan.rounds} follow-up round${plan.rounds > 1 ? "s" : ""})`}…
+          <Loader2 className="size-4 animate-spin" /> ყველა ტასკი დაიხურა: CTO ამოწმებს მიზანს
+          {plan.rounds > 0 && ` (დამატებითი რაუნდი: ${plan.rounds})`}…
         </div>
       );
     case "completed":
       return (
         <div className={cn(box, "text-emerald-300")}>
-          <CircleCheck className="size-4" /> Goal complete
+          <CircleCheck className="size-4" /> მიზანი შესრულდა
           {plan.verification?.summary ? `: ${String(plan.verification.summary)}` : "."}
         </div>
       );
     case "needs_input":
       return (
         <div className={cn(box, "border-amber-700/60 text-amber-300")}>
-          <CircleX className="size-4" /> Needs your decision: {plan.error ?? "see Approvals"}. Answer it under Approvals.
+          <CircleX className="size-4" /> საჭიროა შენი გადაწყვეტილება: {plan.error ?? "ნახე დასტურები"}. უპასუხე „დასტურებში“.
         </div>
       );
     case "failed":
       return (
         <div className={cn(box, "border-red-800/60 text-red-300")}>
-          <CircleX className="size-4" /> Planning failed: {plan.error ?? "unknown error"}
+          <CircleX className="size-4" /> დაგეგმვა ჩავარდა: {plan.error ?? "უცნობი შეცდომა"}
           <Button size="sm" variant="outline" className="ml-auto" disabled={retry.isPending} onClick={() => retry.mutate()}>
-            <RotateCcw className="size-3.5" /> Try again
+            <RotateCcw className="size-3.5" /> ხელახლა ცდა
           </Button>
         </div>
       );
     case "rejected":
       return (
         <div className={cn(box, "text-muted-foreground")}>
-          <CircleX className="size-4" /> Plan rejected. Give a new goal, or reject with a note to re-plan.
+          <CircleX className="size-4" /> გეგმა უარყოფილია. მიეცი ახალი მიზანი, ან შენიშვნით უარყავი, რომ თავიდან დაგეგმოს.
         </div>
       );
     default:
@@ -286,7 +287,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
     onSuccess: () => {
       setGoal("");
       qc.invalidateQueries({ queryKey: ["plans", projectId] });
-      toast.success("Goal sent to the CTO");
+      toast.success("მიზანი CTO-ს გაეგზავნა");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -300,11 +301,11 @@ export function PlanPanel({ projectId }: { projectId: number }) {
       <Card className="border-primary/40">
         <CardHeader>
           <CardTitle className="flex items-center gap-2 text-xl">
-            <Sparkles className="size-5 text-violet-400" /> Give the CTO a goal
+            <Sparkles className="size-5 text-violet-400" /> მიეცი CTO-ს მიზანი
           </CardTitle>
           <p className="text-sm text-muted-foreground">
-            Describe what you want built. The CTO reads the repo, splits it into tasks for the team and
-            shows you the plan. Nothing runs until you approve it.
+            აღწერე, რა გინდა გაკეთდეს. CTO წაიკითხავს კოდს, დაყოფს ტასკებად და
+            გეგმას გაჩვენებს. ავტოპილოტის გარეშე შენს დასტურამდე არაფერი ეშვება.
           </p>
         </CardHeader>
         <CardContent className="space-y-3">
@@ -312,7 +313,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
             value={goal}
             onChange={(e) => setGoal(e.target.value)}
             placeholder={
-              "e.g. Build a small web app that reads Georgian text aloud.\n- FastAPI backend with edge-tts\n- One simple page: paste text, press play"
+              "მაგ. ააწყე პატარა ვებ-აპი, რომელიც ქართულ ტექსტს ხმამაღლა კითხულობს.\n- FastAPI ბექენდი edge-tts-ით\n- ერთი გვერდი: ტექსტის ჩასმა და დაკვრა"
             }
             rows={6}
             className="text-sm"
@@ -323,7 +324,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
           <div className="flex flex-wrap items-center gap-3">
             <Button size="lg" disabled={!goal.trim() || create.isPending} onClick={() => create.mutate()}>
               {create.isPending ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-              Start planning
+              დაგეგმვის დაწყება
             </Button>
             <span className="text-xs text-muted-foreground">Ctrl+Enter</span>
           </div>
@@ -331,7 +332,7 @@ export function PlanPanel({ projectId }: { projectId: number }) {
         </CardContent>
       </Card>
       {plans.isError && <ErrorBox error={plans.error} />}
-      {list.length > 0 && <h3 className="pt-4 text-xl font-semibold">Plans</h3>}
+      {list.length > 0 && <h3 className="pt-4 text-xl font-semibold">გეგმები</h3>}
       {list.map((p) => (
         <PlanReview key={p.id} plan={p} />
       ))}

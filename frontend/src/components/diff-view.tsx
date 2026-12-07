@@ -65,7 +65,7 @@ function FileBlock({ f, open: initiallyOpen }: { f: FileDiff; open: boolean }) {
 /** File-by-file diff viewer (files collapsible; small diffs open by default). */
 export function DiffView({ diff, className }: { diff: string; className?: string }) {
   const files = useMemo(() => parseDiff(diff), [diff]);
-  if (!files.length) return <p className="px-3 py-2 text-xs text-muted-foreground">No changes.</p>;
+  if (!files.length) return <p className="px-3 py-2 text-xs text-muted-foreground">ცვლილებები არ არის.</p>;
   const openAll = files.length <= 3;
   return (
     <div className={cn("rounded-md border", className)}>

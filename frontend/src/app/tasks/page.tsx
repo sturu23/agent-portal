@@ -33,6 +33,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { ka } from "@/lib/labels";
 import { ApiError, api, type Task, type TaskCreate, type TaskStatus } from "@/lib/api";
 
 const ALL = "all";
@@ -59,13 +60,13 @@ export default function TasksPage() {
     mutationFn: api.tasks.create,
     onSuccess: (t) => {
       refresh();
-      toast.success(`Task #${t.id} created${t.status === "ready" ? " and queued" : ""}`);
+      toast.success(`ტასკი #${t.id} შეიქმნა${t.status === "ready" ? " და რიგში ჩადგა" : ""}`);
       setOpen(false);
     },
     onError: (e, body: TaskCreate) => {
       if (e instanceof ApiError && e.status === 409) {
         toast.error(e.message, {
-          action: { label: "Create anyway", onClick: () => create.mutate({ ...body, allow_duplicate: true }) },
+          action: { label: "მაინც შექმნა", onClick: () => create.mutate({ ...body, allow_duplicate: true }) },
         });
       } else toast.error(e.message);
     },
@@ -75,7 +76,7 @@ export default function TasksPage() {
       action === "run" ? api.tasks.run(t.id) : api.tasks.cancel(t.id),
     onSuccess: (t) => {
       refresh();
-      toast.success(`Task #${t.id}: ${t.status.replaceAll("_", " ")}`);
+      toast.success(`ტასკი #${t.id}: ${ka(t.status)}`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -86,11 +87,11 @@ export default function TasksPage() {
   return (
     <>
       <PageHeader
-        title="Tasks"
-        description="Create a task, assign an agent and run it. Each run works in its own git worktree."
+        title="ტასკები"
+        description="შექმენი ტასკი, მიეცი აგენტს და გაუშვი. თითო გაშვება ცალკე ასლში მუშაობს."
         actions={
           <Button onClick={() => setOpen(true)} disabled={!projects.data?.length}>
-            <Plus className="size-4" /> New task
+            <Plus className="size-4" /> ახალი ტასკი
           </Button>
         }
       />
@@ -101,7 +102,7 @@ export default function TasksPage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value={ALL}>All projects</SelectItem>
+            <SelectItem value={ALL}>ყველა პროექტი</SelectItem>
             {projects.data?.map((p) => (
               <SelectItem key={p.id} value={String(p.id)}>
                 {p.name}
@@ -114,11 +115,11 @@ export default function TasksPage() {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="open">Open</SelectItem>
-            <SelectItem value={ALL}>All statuses</SelectItem>
+            <SelectItem value="open">დაუსრულებელი</SelectItem>
+            <SelectItem value={ALL}>ყველა სტატუსი</SelectItem>
             {TASK_STATUSES.map((s) => (
               <SelectItem key={s} value={s}>
-                {s.replaceAll("_", " ")}
+                {ka(s)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -127,13 +128,13 @@ export default function TasksPage() {
 
       {projects.data?.length === 0 && (
         <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-          Create a <Link href="/projects" className="underline">project</Link> first.
+          ჯერ შექმენი <Link href="/projects" className="underline">პროექტი</Link>.
         </div>
       )}
       {tasks.isPending && <LoadingRows rows={5} />}
       {tasks.isError && <ErrorBox error={tasks.error} />}
       {tasks.data?.length === 0 && !!projects.data?.length && (
-        <p className="text-sm text-muted-foreground">No tasks match.</p>
+        <p className="text-sm text-muted-foreground">ტასკები არ მოიძებნა.</p>
       )}
       {!!tasks.data?.length && (
         <Card className="py-0">
@@ -142,11 +143,11 @@ export default function TasksPage() {
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-14">#</TableHead>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Agent</TableHead>
-                  <TableHead>Status</TableHead>
+                  <TableHead>სათაური</TableHead>
+                  <TableHead>აგენტი</TableHead>
+                  <TableHead>სტატუსი</TableHead>
                   <TableHead className="w-10">P</TableHead>
-                  <TableHead>Model</TableHead>
+                  <TableHead>მოდელი</TableHead>
                   <TableHead className="w-24" />
                 </TableRow>
               </TableHeader>
@@ -161,7 +162,7 @@ export default function TasksPage() {
                       <div className="truncate text-xs text-muted-foreground">
                         {projectName.get(t.project_id)}
                         {!!t.depends_on?.length && ` · after ${t.depends_on.map((d) => `#${d}`).join(", ")}`}
-                        {t.status === "backlog" && t.scheduled && " · waiting for dependencies"}
+                        {t.status === "backlog" && t.scheduled && " · სხვა ტასკს ელოდება"}
                       </div>
                     </TableCell>
                     <TableCell className="text-sm">
@@ -182,7 +183,7 @@ export default function TasksPage() {
                           disabled={act.isPending}
                           onClick={() => act.mutate({ t, action: "run" })}
                         >
-                          <Play /> Run
+                          <Play /> გაშვება
                         </Button>
                       )}
                       {(ACTIVE.has(t.status) || t.status === "ready") && (
@@ -192,7 +193,7 @@ export default function TasksPage() {
                           disabled={act.isPending}
                           onClick={() => act.mutate({ t, action: "cancel" })}
                         >
-                          <Ban /> Cancel
+                          <Ban /> გაუქმება
                         </Button>
                       )}
                     </TableCell>
@@ -207,7 +208,7 @@ export default function TasksPage() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-2xl">
           <DialogHeader>
-            <DialogTitle>New task</DialogTitle>
+            <DialogTitle>ახალი ტასკი</DialogTitle>
             <DialogDescription>
               The agent works in a new git worktree on branch task/&lt;id&gt;. Main is never touched.
             </DialogDescription>

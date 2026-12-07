@@ -17,7 +17,7 @@ export function WorkerPausedBanner({ className }: { className?: string }) {
     mutationFn: api.worker.resume,
     onSuccess: (w) => {
       qc.setQueryData(["worker"], w);
-      toast.success("Worker resumed");
+      toast.success("მუშაობა გაგრძელდა");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -33,22 +33,22 @@ export function WorkerPausedBanner({ className }: { className?: string }) {
       <PauseCircle className="mt-0.5 size-5 shrink-0 text-amber-400" />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="font-medium">
-          The worker is paused: no agent starts new work{until ? ` until ${until}` : " until you resume it"}.
+          მუშაობა შეჩერებულია: ახალ საქმეს არავინ იწყებს{until ? ` ${until}-მდე` : ", სანამ არ გააგრძელებ"}.
         </p>
-        <p className="text-amber-200/80">Reason: {w.paused_reason ?? "paused"}</p>
+        <p className="text-amber-200/80">მიზეზი: {w.paused_reason ?? "შეჩერებულია"}</p>
         {usage && (
           <p className="text-xs text-amber-200/70">
-            This is the Claude usage guard. Resuming now works only until the next run reports usage
-            above the limit; to keep going, raise <code>usage_limits</code> in{" "}
+            ეს Claude-ის ლიმიტის დაცვაა. ახლა გაგრძელება მხოლოდ შემდეგ გაშვებამდე იმოქმედებს, თუ ლიმიტი
+            ისევ გადაჭარბებულია; გასაგრძელებლად აწიე <code>usage_limits</code> აქ:{" "}
             <Link href="/settings" className="underline">
-              Settings
+              პარამეტრები
             </Link>
             .
           </p>
         )}
       </div>
       <Button size="sm" variant="outline" disabled={resume.isPending} onClick={() => resume.mutate()}>
-        <Play className="size-3.5" /> Resume now
+        <Play className="size-3.5" /> გაგრძელება
       </Button>
     </div>
   );

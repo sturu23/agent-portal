@@ -14,6 +14,7 @@ import { formatCost, formatDuration, ModelBadge, StatusBadge } from "@/component
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { ka } from "@/lib/labels";
 import { api, type Run, type RunStep, type Task } from "@/lib/api";
 import { formatTokens, timeAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -23,17 +24,17 @@ const ACTIVE = new Set(["in_progress", "checks", "review"]);
 const TO_BACKLOG = new Set(["ready", "failed", "blocked", "cancelled"]);
 const RESUMABLE = new Set(["checks", "review", "merge"]);
 const RUN_KIND: Record<string, string> = {
-  dev: "dev",
-  review: "review",
-  security: "security",
-  helper: "score",
-  plan: "plan",
-  qa: "qa",
+  dev: "დეველოპერი",
+  review: "შემოწმება",
+  security: "უსაფრთხოება",
+  helper: "შეფასება",
+  plan: "დაგეგმვა",
+  qa: "ტესტირება",
 };
 const FEEDBACK_LABEL: Record<string, string> = {
-  checks: "Check failures sent to the developer",
-  review: "Review notes sent to the developer",
-  conflict: "Merge conflict sent to the developer",
+  checks: "ჩავარდნილი ტესტები დეველოპერს დაუბრუნდა",
+  review: "შემმოწმებლის შენიშვნები დეველოპერს დაუბრუნდა",
+  conflict: "შეერთების კონფლიქტი დეველოპერს დაუბრუნდა",
 };
 
 function runTokens(r: Run): number {
@@ -52,7 +53,7 @@ function TaskActions({ task }: { task: Task }) {
     onSuccess: (t) => {
       qc.setQueryData(["tasks", "detail", t.id], t);
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      toast.success(`Task is now ${t.status.replaceAll("_", " ")}`);
+      toast.success(`ტასკი ახლა: ${ka(t.status)}`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -61,22 +62,22 @@ function TaskActions({ task }: { task: Task }) {
       {ACTIVE.has(task.status) && <RetryNoteButton taskId={task.id} />}
       {TO_BACKLOG.has(task.status) && (
         <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("backlog")}>
-          <Undo2 className="size-4" /> Back to backlog
+          <Undo2 className="size-4" /> რიგიდან ამოღება
         </Button>
       )}
       {(ACTIVE.has(task.status) || ["ready", "backlog", "awaiting_approval"].includes(task.status)) && (
         <Button variant="outline" disabled={act.isPending} onClick={() => act.mutate("cancel")}>
-          <Ban className="size-4" /> Cancel task
+          <Ban className="size-4" /> ტასკის გაუქმება
         </Button>
       )}
       {RUNNABLE.has(task.status) && !(task.status === "backlog" && task.scheduled) && (
         <Button disabled={act.isPending} onClick={() => act.mutate("run")}>
           <Play className="size-4" />{" "}
           {task.status === "backlog"
-            ? "Run"
+            ? "გაშვება"
             : task.status === "blocked" && RESUMABLE.has(task.blocked_stage ?? "")
-              ? `Resume ${task.blocked_stage}`
-              : "Run again"}
+              ? `გაგრძელება: ${ka(task.blocked_stage)}`
+              : "ხელახლა გაშვება"}
         </Button>
       )}
     </>
@@ -125,7 +126,7 @@ function RunPanel({ runId }: { runId: number }) {
   const cancel = useMutation({
     mutationFn: () => api.runs.cancel(runId),
     onSuccess: (r) => {
-      toast[r.requested ? "success" : "info"](r.requested ? "Stopping the run…" : "The run is not running");
+      toast[r.requested ? "success" : "info"](r.requested ? "ჩერდება…" : "ეს გაშვება აღარ მუშაობს");
       qc.invalidateQueries({ queryKey: ["run", runId] });
     },
     onError: (e) => toast.error(e.message),
@@ -147,22 +148,22 @@ function RunPanel({ runId }: { runId: number }) {
     <div className="space-y-4">
       <Card>
         <CardContent className="grid grid-cols-2 gap-4 sm:grid-cols-6">
-          <Field label="Status"><StatusBadge status={r.status} /></Field>
-          <Field label="Model"><ModelBadge model={r.model} reason={r.model_reason} /></Field>
-          <Field label="Tokens">
+          <Field label="სტატუსი"><StatusBadge status={r.status} /></Field>
+          <Field label="მოდელი"><ModelBadge model={r.model} reason={r.model_reason} /></Field>
+          <Field label="ტოკენი">
             <span title={`in ${r.input_tokens} · cache read ${r.cache_read_tokens} · cache write ${r.cache_write_tokens} · out ${r.output_tokens}`}>
               {formatTokens(runTokens(r))}
             </span>
           </Field>
-          <Field label="Cost (equiv.)">{formatCost(r.cost_usd)}</Field>
-          <Field label="Turns · tools">{r.num_turns} · {r.tool_calls}</Field>
-          <Field label="Duration">{formatDuration(r.duration_ms)}</Field>
+          <Field label="ღირებულება (პირობითი)">{formatCost(r.cost_usd)}</Field>
+          <Field label="ნაბიჯი · ბრძანება">{r.num_turns} · {r.tool_calls}</Field>
+          <Field label="ხანგრძლივობა">{formatDuration(r.duration_ms)}</Field>
         </CardContent>
       </Card>
 
       {r.status === "running" && (
         <Button variant="destructive" size="sm" disabled={cancel.isPending} onClick={() => cancel.mutate()}>
-          <Square className="size-3.5" /> Stop run
+          <Square className="size-3.5" /> გაჩერება
         </Button>
       )}
       {r.error && <ErrorBox error={r.error} />}
@@ -170,7 +171,7 @@ function RunPanel({ runId }: { runId: number }) {
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle>Result</CardTitle>
+            <CardTitle>შედეგი</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
             <p>
@@ -188,7 +189,7 @@ function RunPanel({ runId }: { runId: number }) {
             )}
             {result.knowledge_notes && (
               <div className="rounded-md border border-sky-900/60 bg-sky-950/30 px-3 py-2">
-                <div className="mb-1 text-xs font-medium text-sky-300">Knowledge notes (for the wiki)</div>
+                <div className="mb-1 text-xs font-medium text-sky-300">შენიშვნები ცოდნის ბაზისთვის</div>
                 <p className="text-sm text-sky-100/90">{result.knowledge_notes}</p>
               </div>
             )}
@@ -214,10 +215,10 @@ function RunPanel({ runId }: { runId: number }) {
 
       <Card className="gap-0 py-0">
         <CardHeader className="border-b py-3">
-          <CardTitle>Trace ({r.steps.length} steps)</CardTitle>
+          <CardTitle>ნაბიჯები ({r.steps.length})</CardTitle>
         </CardHeader>
         <CardContent className="max-h-[28rem] divide-y overflow-y-auto p-0">
-          {r.steps.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">No steps yet.</p>}
+          {r.steps.length === 0 && <p className="px-4 py-3 text-xs text-muted-foreground">ნაბიჯები ჯერ არ არის.</p>}
           {r.steps.map((s) => (
             <StepRow key={s.id} s={s} />
           ))}
@@ -226,7 +227,7 @@ function RunPanel({ runId }: { runId: number }) {
 
       {r.diff && (
         <div>
-          <h3 className="mb-3 text-lg font-semibold">Diff vs base branch</h3>
+          <h3 className="mb-3 text-lg font-semibold">რა შეიცვალა კოდში</h3>
           <DiffView diff={r.diff} />
         </div>
       )}
@@ -260,7 +261,7 @@ function TaskPageInner() {
         description={
           <span className="flex items-center gap-2">
             <StatusBadge status={t.status} />
-            {project?.name} · {agent?.name ?? "no agent"} · priority {t.priority}
+            {project?.name} · {agent?.name ?? "აგენტი არ ჰყავს"} · პრიორიტეტი: {t.priority}
           </span>
         }
         actions={<TaskActions task={t} />}
@@ -273,20 +274,20 @@ function TaskPageInner() {
       )}
       {t.status === "ready" && t.retry_at && (
         <p className="mb-4 text-sm text-muted-foreground">
-          Retry {t.provider_retries} scheduled {new Date(t.retry_at).toLocaleTimeString()}.
+          ცდა {t.provider_retries} დაგეგმილია: {new Date(t.retry_at).toLocaleTimeString()}.
         </p>
       )}
 
       <div className="mb-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle>Brief</CardTitle>
+            <CardTitle>დავალება</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 text-sm">
-            <p className="whitespace-pre-wrap">{t.description || <span className="text-muted-foreground">No description.</span>}</p>
+            <p className="whitespace-pre-wrap">{t.description || <span className="text-muted-foreground">აღწერა არ არის.</span>}</p>
             {t.acceptance_criteria.length > 0 && (
               <div>
-                <div className="mb-1 text-xs font-medium text-muted-foreground">Acceptance criteria</div>
+                <div className="mb-1 text-xs font-medium text-muted-foreground">რა უნდა შესრულდეს</div>
                 <ul className="list-disc space-y-0.5 pl-5">
                   {t.acceptance_criteria.map((c, i) => (
                     <li key={i}>{c}</li>
@@ -298,11 +299,11 @@ function TaskPageInner() {
         </Card>
         <Card>
           <CardContent className="space-y-3">
-            <Field label="Model">
+            <Field label="მოდელი">
               <ModelBadge model={t.model_chosen ?? t.model_override ?? agent?.default_model} reason={t.model_reason} />{" "}
               <span className="text-xs text-muted-foreground">{t.model_reason ?? (t.model_override ? "manual override" : "agent default")}</span>
             </Field>
-            <Field label="Branch">
+            <Field label="ბრენჩი">
               {t.branch ? (
                 <span className="flex items-center gap-1 font-mono text-xs" title={t.worktree_path ?? undefined}>
                   <GitBranch className="size-3.5" /> {t.branch}
@@ -311,7 +312,7 @@ function TaskPageInner() {
                 "—"
               )}
             </Field>
-            <Field label="Depends on">
+            <Field label="ელოდება">
               {t.depends_on?.length
                 ? t.depends_on.map((d, i) => (
                     <span key={d}>
@@ -321,25 +322,25 @@ function TaskPageInner() {
                   ))
                 : "—"}
             </Field>
-            <Field label="Score">
+            <Field label="შეფასება">
               {t.complexity != null ? (
                 <span title={t.complexity_reason ?? undefined}>
-                  complexity {t.complexity} · {t.risk} risk
-                  {t.estimated_tokens != null && ` · ~${formatTokens(t.estimated_tokens)} tokens`}
+                  სირთულე {t.complexity} · რისკი: {ka(t.risk)}
+                  {t.estimated_tokens != null && ` · ~${formatTokens(t.estimated_tokens)} ტოკენი`}
                 </span>
               ) : (
                 "not scored yet"
               )}
             </Field>
-            <Field label="Pipeline">
+            <Field label="ეტაპები">
               review round {t.review_round} · check attempts {t.check_attempts}
             </Field>
             {t.merged_sha && (
-              <Field label="Merged">
+              <Field label="შეერთდა">
                 <span className="font-mono text-xs">{t.merged_sha.slice(0, 10)}</span>
               </Field>
             )}
-            <Field label="Created">{timeAgo(t.created_at)} by {t.created_by}</Field>
+            <Field label="შეიქმნა">{timeAgo(t.created_at)}, ავტორი: {t.created_by}</Field>
           </CardContent>
         </Card>
       </div>
@@ -347,10 +348,10 @@ function TaskPageInner() {
       {t.status === "awaiting_approval" && (
         <div className="mb-4 rounded-md border border-amber-700/50 bg-amber-950/20 px-4 py-3 text-sm text-amber-300">
           {t.merge_approved_at ? (
-            "Merge approved: the worker is merging it into the default branch."
+            "შეერთება დამტკიცდა: ახლა მთავარ ბრენჩში ერთდება."
           ) : (
             <>
-              Checks and review passed. <Link href="/approvals" className="underline">Approve the merge</Link>.
+              ტესტები და შემოწმება გაიარა. <Link href="/approvals" className="underline">დაამტკიცე შეერთება</Link>.
             </>
           )}
         </div>
@@ -360,7 +361,7 @@ function TaskPageInner() {
           {t.feedback && (
             <Card>
               <CardHeader>
-                <CardTitle>{FEEDBACK_LABEL[t.feedback_kind ?? ""] ?? "Feedback"}</CardTitle>
+                <CardTitle>{FEEDBACK_LABEL[t.feedback_kind ?? ""] ?? "შენიშვნა"}</CardTitle>
               </CardHeader>
               <CardContent>
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">{t.feedback}</pre>
@@ -370,7 +371,7 @@ function TaskPageInner() {
           {t.checks_output && (
             <Card>
               <CardHeader>
-                <CardTitle>Last checks</CardTitle>
+                <CardTitle>ბოლო ტესტები</CardTitle>
               </CardHeader>
               <CardContent>
                 <pre className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-xs">{t.checks_output}</pre>
@@ -380,8 +381,8 @@ function TaskPageInner() {
         </div>
       )}
 
-      <h2 className="mb-3 text-xl font-semibold">Runs</h2>
-      {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">No runs yet.</p>}
+      <h2 className="mb-3 text-xl font-semibold">გაშვებები</h2>
+      {runs.data?.length === 0 && <p className="text-sm text-muted-foreground">გაშვებები ჯერ არ ყოფილა.</p>}
       {!!runs.data?.length && (
         <>
           <div className="mb-3 flex flex-wrap gap-2">
@@ -415,7 +416,7 @@ export default function TaskPage() {
   return (
     <>
       <Link href="/tasks" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Tasks
+        <ArrowLeft className="size-4" /> ტასკები
       </Link>
       <Suspense fallback={<LoadingRows rows={4} />}>
         <TaskPageInner />

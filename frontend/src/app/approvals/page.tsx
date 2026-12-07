@@ -13,15 +13,16 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ka } from "@/lib/labels";
 import { api, type Approval } from "@/lib/api";
 import { timeAgo } from "@/lib/format";
 
 const KIND_LABEL: Record<string, string> = {
-  plan: "Plan",
-  merge: "Merge",
-  cost: "Costly run",
-  opus: "Opus over budget",
-  blocked: "Blocked",
+  plan: "გეგმა",
+  merge: "შეერთება",
+  cost: "ძვირი გაშვება",
+  opus: "Opus ლიმიტს ზემოთ",
+  blocked: "გაჭედილი",
 };
 
 type Payload = {
@@ -50,7 +51,7 @@ function ApprovalCard({ a }: { a: Approval }) {
       qc.invalidateQueries({ queryKey: ["approvals"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
       qc.invalidateQueries({ queryKey: ["plans"] });
-      toast.success(`${KIND_LABEL[r.kind]} ${r.status}`);
+      toast.success(`${KIND_LABEL[r.kind]}: ${ka(r.status)}`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -84,7 +85,7 @@ function ApprovalCard({ a }: { a: Approval }) {
           {a.status !== "pending" && <StatusBadge status={a.status} />}
         </div>
 
-        {p.review && <p className="text-xs text-muted-foreground">Reviewer: {p.review}</p>}
+        {p.review && <p className="text-xs text-muted-foreground">შემმოწმებელი: {p.review}</p>}
         {!!p.files_changed?.length && (
           <div className="flex flex-wrap gap-1.5">
             {p.files_changed.map((f) => (
@@ -97,7 +98,7 @@ function ApprovalCard({ a }: { a: Approval }) {
         {a.kind === "merge" && a.run_id && (
           <>
             <Button size="sm" variant="ghost" onClick={() => setShowDiff(!showDiff)}>
-              <FileDiff className="size-3.5" /> {showDiff ? "Hide diff" : "Show diff"}
+              <FileDiff className="size-3.5" /> {showDiff ? "ცვლილებების დამალვა" : "ცვლილებების ნახვა"}
             </Button>
             {showDiff && <MergeDiff runId={a.run_id} />}
           </>
@@ -108,18 +109,18 @@ function ApprovalCard({ a }: { a: Approval }) {
             <Input
               value={note}
               onChange={(e) => setNote(e.target.value)}
-              placeholder={a.kind === "merge" ? "Note (rejecting sends it to the developer)" : "Note (optional)"}
+              placeholder={a.kind === "merge" ? "შენიშვნა (უარის შემთხვევაში დეველოპერს მიუვა)" : "შენიშვნა (არასავალდებულო)"}
               className="h-8 max-w-md flex-1 text-xs"
             />
             <Button size="sm" disabled={decide.isPending} onClick={() => decide.mutate(true)}>
-              <Check className="size-3.5" /> Approve
+              <Check className="size-3.5" /> დამტკიცება
             </Button>
             <Button size="sm" variant="outline" disabled={decide.isPending} onClick={() => decide.mutate(false)}>
-              <X className="size-3.5" /> Reject
+              <X className="size-3.5" /> უარყოფა
             </Button>
           </div>
         )}
-        {a.note && a.status !== "pending" && <p className="text-xs text-muted-foreground">Note: {a.note}</p>}
+        {a.note && a.status !== "pending" && <p className="text-xs text-muted-foreground">შენიშვნა: {a.note}</p>}
       </CardContent>
     </Card>
   );
@@ -140,7 +141,7 @@ export default function ApprovalsPage() {
     onSuccess: (r) => {
       qc.invalidateQueries({ queryKey: ["approvals"] });
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      toast.success(`${r.approved.length} merges approved; the worker merges them now`);
+      toast.success(`დამტკიცდა ${r.approved.length} შეერთება`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -151,12 +152,12 @@ export default function ApprovalsPage() {
   return (
     <>
       <PageHeader
-        title="Approvals"
-        description="Plans, merges and costly runs waiting for your decision."
+        title="დასტურები"
+        description="აქ არის ის, რაც შენს გადაწყვეტილებას ელოდება: გეგმები, შეერთება, ძვირი საქმე და კითხვები."
         actions={
           merges > 1 && (
             <Button disabled={approveAll.isPending} onClick={() => approveAll.mutate()}>
-              <CheckCheck className="size-4" /> Approve all merges ({merges})
+              <CheckCheck className="size-4" /> ყველა შეერთების დამტკიცება ({merges})
             </Button>
           )
         }
@@ -165,7 +166,7 @@ export default function ApprovalsPage() {
       {pending.isError && <ErrorBox error={pending.error} />}
       {pending.data?.length === 0 && (
         <p className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
-          Nothing is waiting for you.
+          შენგან არაფერს ელოდებიან.
         </p>
       )}
       <div className="space-y-3">
@@ -176,7 +177,7 @@ export default function ApprovalsPage() {
 
       {decided.length > 0 && (
         <>
-          <h2 className="mb-3 mt-10 text-xl font-semibold">Recent decisions</h2>
+          <h2 className="mb-3 mt-10 text-xl font-semibold">ბოლო გადაწყვეტილებები</h2>
           <div className="divide-y rounded-lg border text-sm">
             {decided.map((a) => {
               const p = (a.payload ?? {}) as Payload;

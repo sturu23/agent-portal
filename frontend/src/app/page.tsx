@@ -35,25 +35,25 @@ export default function OverviewPage() {
   const services = health.data
     ? Object.entries(health.data).map(([k, v]) => `${k}: ${v}`).join(" · ")
     : health.isError
-      ? "API not reachable"
+      ? "სერვერთან კავშირი არ არის"
       : "checking…";
 
   return (
     <>
-      <PageHeader title="Overview" description={services} />
+      <PageHeader title="მთავარი" description={services} />
       <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Projects" value={projects.data?.length ?? "—"} href="/projects" />
+        <Stat label="პროექტები" value={projects.data?.length ?? "—"} href="/projects" />
         <Stat
-          label="Agents enabled"
+          label="ჩართული აგენტები"
           value={agents.data ? `${agents.data.filter((a) => a.enabled).length} / ${agents.data.length}` : "—"}
           href="/agents"
         />
-        <Stat label="Pending approvals" value={overview.data?.pending_approvals ?? "—"} href="/approvals" />
-        <Stat label="Tokens today" value={overview.data ? formatTokens(overview.data.tokens_today) : "—"} href="/analytics" />
-        <Stat label="Daily token budget" value={budgets.data ? formatTokens(budgets.data.daily_token_budget) : "—"} />
+        <Stat label="ელის შენს დასტურს" value={overview.data?.pending_approvals ?? "—"} href="/approvals" />
+        <Stat label="დღეს დახარჯული ტოკენი" value={overview.data ? formatTokens(overview.data.tokens_today) : "—"} href="/analytics" />
+        <Stat label="დღიური ლიმიტი" value={budgets.data ? formatTokens(budgets.data.daily_token_budget) : "—"} />
       </div>
       <UsageCard />
-      <h2 className="mt-8 mb-3 text-lg font-semibold">Standup: the last 24 hours</h2>
+      <h2 className="mt-8 mb-3 text-lg font-semibold">ბოლო 24 საათი</h2>
       <div className="grid gap-6 lg:grid-cols-2">
         {overview.data?.projects.map((p) => (
           <Card key={p.id}>
@@ -63,20 +63,20 @@ export default function OverviewPage() {
                   {p.name}
                 </Link>
                 <span className={p.health >= 80 ? "text-emerald-400" : p.health >= 50 ? "text-amber-400" : "text-red-400"}>
-                  health {p.health}
+                  ჯანმრთელობა {p.health}/100
                 </span>
               </CardTitle>
               <p className="text-xs text-muted-foreground">
-                {p.done}/{p.total} tasks done · {formatTokens(p.tokens_today)} tokens today
+                {p.done}/{p.total} ტასკი შესრულდა · დღეს {formatTokens(p.tokens_today)} ტოკენი
               </p>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
               {(
                 [
-                  ["Finished", p.standup.finished],
-                  ["Working on", p.standup.working],
-                  ["Blocked", p.standup.blocked],
-                  ["Next", p.standup.next],
+                  ["დასრულდა", p.standup.finished],
+                  ["ახლა კეთდება", p.standup.working],
+                  ["გაჭედილია", p.standup.blocked],
+                  ["შემდეგი", p.standup.next],
                 ] as const
               )
                 .filter(([, items]) => items.length > 0)
@@ -89,7 +89,7 @@ export default function OverviewPage() {
                   </div>
                 ))}
               {Object.values(p.standup).every((x) => x.length === 0) && (
-                <p className="text-muted-foreground">Nothing happened in the last day.</p>
+                <p className="text-muted-foreground">ბოლო დღეს არაფერი მომხდარა.</p>
               )}
             </CardContent>
           </Card>

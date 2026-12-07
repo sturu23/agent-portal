@@ -23,21 +23,22 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { SidebarUsage } from "@/components/usage";
+import { ka } from "@/lib/labels";
 import { api } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const NAV = [
-  { href: "/", label: "Overview", icon: LayoutDashboard },
-  { href: "/projects", label: "Projects", icon: FolderKanban },
-  { href: "/agents", label: "Agents", icon: Bot },
-  { href: "/tasks", label: "Tasks", icon: CheckSquare },
-  { href: "/activity", label: "Activity", icon: Activity },
-  { href: "/approvals", label: "Approvals", icon: Inbox },
-  { href: "/demos", label: "Demos", icon: Presentation },
-  { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/knowledge", label: "Knowledge", icon: BookOpen },
-  { href: "/accounts", label: "Accounts", icon: KeyRound },
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/", label: "მთავარი", icon: LayoutDashboard },
+  { href: "/projects", label: "პროექტები", icon: FolderKanban },
+  { href: "/agents", label: "აგენტები", icon: Bot },
+  { href: "/tasks", label: "ტასკები", icon: CheckSquare },
+  { href: "/activity", label: "აქტივობა", icon: Activity },
+  { href: "/approvals", label: "დასტურები", icon: Inbox },
+  { href: "/demos", label: "დემოები", icon: Presentation },
+  { href: "/analytics", label: "ანალიტიკა", icon: BarChart3 },
+  { href: "/knowledge", label: "ცოდნა", icon: BookOpen },
+  { href: "/accounts", label: "ანგარიშები", icon: KeyRound },
+  { href: "/settings", label: "პარამეტრები", icon: Settings },
 ];
 
 const STATUS_DOT: Record<string, string> = {
@@ -56,7 +57,7 @@ function WorkerSwitch() {
     mutationFn: () => (worker.data?.paused ? api.worker.resume() : api.worker.pause({ reason: "paused by user" })),
     onSuccess: (w) => {
       qc.setQueryData(["worker"], w);
-      toast.success(w.paused ? "Workers paused" : "Workers resumed");
+      toast.success(w.paused ? "აგენტები შეჩერდნენ" : "აგენტები გაგრძელდნენ");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -68,9 +69,9 @@ function WorkerSwitch() {
     <>
       <div className="flex items-center gap-2">
         <span className={cn("size-2 shrink-0 rounded-full", w.paused ? "bg-amber-500" : "bg-emerald-500")} />
-        <span className="font-medium">Worker</span>
+        <span className="font-medium">მუშაობა</span>
         <span className="text-muted-foreground">
-          {w.paused ? "paused" : w.running.length ? `running ${w.running.length}` : "idle"}
+          {w.paused ? "შეჩერებულია" : w.running.length ? `მუშაობს ${w.running.length}` : "თავისუფალია"}
         </span>
         <Button
           size="xs"
@@ -78,10 +79,10 @@ function WorkerSwitch() {
           className="ml-auto h-6 px-2"
           disabled={toggle.isPending}
           onClick={() => toggle.mutate()}
-          title={w.paused ? "Resume all workers" : "Kill switch: stop starting new runs"}
+          title={w.paused ? "ყველას გაგრძელება" : "ახალი საქმე აღარ დაიწყონ"}
         >
           {w.paused ? <Play className="size-3" /> : <Pause className="size-3" />}
-          {w.paused ? "Resume" : "Pause"}
+          {w.paused ? "გაგრძელება" : "პაუზა"}
         </Button>
       </div>
       {w.paused && w.paused_reason && (
@@ -92,7 +93,7 @@ function WorkerSwitch() {
       <SidebarUsage />
       {w.api_fallback_enabled && (
         <div className="flex items-center justify-between text-muted-foreground">
-          <span title="While Claude Pro usage pauses the worker, runs bill the Anthropic API">API fallback</span>
+          <span title="Claude Pro-ს ლიმიტის პაუზის დროს მუშაობა ფასიან API-ზე გრძელდება">ფასიანი API</span>
           <span className="font-mono text-foreground">
             ${w.api_cost_today_usd.toFixed(2)} / ${w.api_daily_usd_cap.toFixed(2)}
           </span>
@@ -116,7 +117,7 @@ function SidebarFooter() {
         <span className={cn("size-2 shrink-0 rounded-full", STATUS_DOT[status])} />
         <span className="truncate font-medium">Claude Code</span>
         <span className="ml-auto text-muted-foreground">
-          {cli.data?.subscription_type ?? status.replaceAll("_", " ")}
+          {cli.data?.subscription_type ?? ka(status)}
         </span>
       </div>
       <WorkerSwitch />
@@ -162,7 +163,7 @@ function NavLinks({ pathname }: { pathname: string | null }) {
             {href === "/demos" && newDemos > 0 && (
               <span
                 className="ml-auto rounded-full bg-emerald-500/20 px-1.5 text-[0.8125rem] font-medium text-emerald-300"
-                title={`${newDemos} new demo${newDemos > 1 ? "s" : ""}`}
+                title={`${newDemos} ახალი დემო`}
               >
                 {newDemos}
               </span>

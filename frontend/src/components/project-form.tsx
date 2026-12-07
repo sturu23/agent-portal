@@ -103,14 +103,14 @@ export function ProjectForm({
     >
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label htmlFor="name">Name</Label>
+          <Label htmlFor="name">სახელი</Label>
           <Input id="name" required value={v.name} onChange={set("name")} />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor="default_branch">Main branch</Label>
+          <Label htmlFor="default_branch">მთავარი ბრენჩი</Label>
           <Input
             id="default_branch"
-            placeholder="detected from repo"
+            placeholder="თავისით დგინდება"
             value={v.default_branch}
             onChange={set("default_branch")}
           />
@@ -118,11 +118,11 @@ export function ProjectForm({
       </div>
       {isNew && (
         <div className="space-y-1.5">
-          <Label>Repository</Label>
+          <Label>საქაღალდე (git)</Label>
           <div className="inline-flex rounded-md border p-0.5 text-sm" role="radiogroup">
             {[
-              { create: true, label: "Create new repo" },
-              { create: false, label: "Use existing repo" },
+              { create: true, label: "ახლის შექმნა" },
+              { create: false, label: "არსებულის გამოყენება" },
             ].map((o) => (
               <button
                 key={o.label}
@@ -142,7 +142,7 @@ export function ProjectForm({
         </div>
       )}
       <div className="space-y-1.5">
-        <Label htmlFor="repo_path">{v.create_repo ? "Folder for the new repo" : "Repository path"}</Label>
+        <Label htmlFor="repo_path">{v.create_repo ? "ახალი პროექტის საქაღალდე" : "არსებული საქაღალდის მისამართი"}</Label>
         <Input
           id="repo_path"
           required
@@ -153,25 +153,25 @@ export function ProjectForm({
         />
         <p className="text-xs text-muted-foreground">
           {v.create_repo
-            ? "Created if missing (or used if empty): git init, README.md, .gitignore, first commit. An existing git repo there is used as is."
-            : "Absolute path to the root of an existing git repository on this machine."}
+            ? "თუ არ არსებობს, შეიქმნება (git init, README.md, .gitignore, პირველი commit). არსებული git საქაღალდე უცვლელად გამოიყენება."
+            : "ამ კომპიუტერზე არსებული git საქაღალდის სრული მისამართი."}
         </p>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="description">Description</Label>
+        <Label htmlFor="description">აღწერა</Label>
         <Textarea id="description" rows={2} value={v.description} onChange={set("description")} />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="goals">Goals</Label>
+        <Label htmlFor="goals">პროექტის მიზნები</Label>
         <Textarea id="goals" rows={4} value={v.goals} onChange={set("goals")} />
       </div>
       <div className="space-y-1.5 sm:w-1/2">
-        <Label htmlFor="budget">Daily token budget</Label>
+        <Label htmlFor="budget">დღიური ტოკენების ლიმიტი</Label>
         <Input
           id="budget"
           type="number"
           min={0}
-          placeholder="global default"
+          placeholder="საერთო"
           value={v.daily_token_budget}
           onChange={set("daily_token_budget")}
         />
@@ -179,11 +179,11 @@ export function ProjectForm({
       <div className="flex justify-end gap-2 pt-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>
-            Cancel
+            გაუქმება
           </Button>
         )}
         <Button type="submit" disabled={pending}>
-          {pending ? "Saving…" : submitLabel}
+          {pending ? "ინახება…" : submitLabel}
         </Button>
       </div>
     </form>

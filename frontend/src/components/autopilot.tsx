@@ -16,9 +16,9 @@ export function AutopilotBadge({ on }: { on: boolean | undefined }) {
     <Badge
       variant="outline"
       className="border-sky-600 bg-sky-500/10 text-sky-300"
-      title="Runs without asking you: only a CTO escalation or a goal at its round limit asks"
+      title="მუშაობს შენი დასტურის გარეშე; გკითხავს მხოლოდ მაშინ, როცა CTO ვერ წყვეტს"
     >
-      <Plane className="size-3" /> Autopilot
+      <Plane className="size-3" /> ავტოპილოტი
     </Badge>
   );
 }
@@ -34,7 +34,7 @@ export function AutopilotSetting() {
     onSuccess: (_, enabled) => {
       qc.invalidateQueries({ queryKey: ["settings"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
-      toast.success(enabled ? "Autopilot on" : "Autopilot off: the approval gates apply again");
+      toast.success(enabled ? "ავტოპილოტი ჩაირთო" : "ავტოპილოტი გამოირთო: ისევ შენი დასტური დასჭირდებათ");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -42,18 +42,17 @@ export function AutopilotSetting() {
     <Card className={on ? "border-sky-700/60" : undefined}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Plane className="size-5 text-sky-400" /> Autopilot
+          <Plane className="size-5 text-sky-400" /> ავტოპილოტი
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex items-center gap-3">
           <Switch id="autopilot" checked={on} disabled={settings.isPending || save.isPending} onCheckedChange={(v) => save.mutate(v)} />
-          <Label htmlFor="autopilot">{on ? "On: the team works without asking me" : "Off: plans, merges and big runs wait for my approval"}</Label>
+          <Label htmlFor="autopilot">{on ? "ჩართულია: გუნდი ჩემი დაუკითხავად მუშაობს" : "გამორთულია: გეგმები, შეერთება და ძვირი საქმე ჩემს დასტურს ელის"}</Label>
         </div>
         <p className="text-xs text-muted-foreground">
-          No plan, merge, cost or Opus approvals (Opus over budget drops to Sonnet); the CTO&apos;s goal decisions are
-          final. Only two things still ask you: a CTO triage that escalates a blocked task, and a goal that reached
-          max_goal_rounds. New projects start with their approvals off; a gate you switch on in a project still applies.
+          გეგმას, შეერთებას, ხარჯს და Opus-ს დასტური აღარ სჭირდება (ლიმიტს გადაცილებული Opus Sonnet-ით იცვლება), მიზანზე CTO-ს გადაწყვეტილება საბოლოოა.
+          გკითხავს მხოლოდ ორ შემთხვევაში: CTO გაჭედილ ტასკს ვერ წყვეტს, ან მიზანმა რაუნდების ლიმიტს მიაღწია. პროექტში ხელით ჩართული დასტური მაინც მოქმედებს.
         </p>
       </CardContent>
     </Card>
@@ -72,7 +71,7 @@ export function InitiativeSetting() {
       api.settings.put("initiative", { ...value, ...change }),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["settings"] });
-      toast.success("Own initiative saved");
+      toast.success("შენახულია");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -80,21 +79,21 @@ export function InitiativeSetting() {
     <Card className={on ? "border-amber-700/60" : undefined}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Lightbulb className="size-5 text-amber-400" /> Own initiative
+          <Lightbulb className="size-5 text-amber-400" /> საკუთარი ინიციატივა
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         <div className="flex items-center gap-3">
           <Switch id="initiative" checked={on} disabled={settings.isPending || save.isPending} onCheckedChange={(v) => save.mutate({ enabled: v })} />
-          <Label htmlFor="initiative">{on ? "On: an idle team looks for useful work" : "Off: the team only works on my goals"}</Label>
+          <Label htmlFor="initiative">{on ? "ჩართულია: თავისუფალი გუნდი თვითონ ეძებს საქმეს" : "გამორთულია: გუნდი მხოლოდ ჩემს დავალებებზე მუშაობს"}</Label>
         </div>
         <div className="flex items-center gap-3">
           <Switch id="initiative-always" checked={always} disabled={!on || save.isPending} onCheckedChange={(v) => save.mutate({ always: v })} />
-          <Label htmlFor="initiative-always">Keep working: no daily limit, no waiting for me</Label>
+          <Label htmlFor="initiative-always">იმუშავე სულ: დღიური შეზღუდვისა და ჩემი ლოდინის გარეშე</Label>
         </div>
         <p className="text-xs text-muted-foreground">
-          Starts nothing once {value.max_weekly_pct ?? 50}% of the weekly Claude limit is used
-          {always ? "." : ", and waits while you have unread demos."} Limits are in the `initiative` setting below.
+          ახალ საქმეს აღარ იწყებს, როცა კვირის ლიმიტის {value.max_weekly_pct ?? 50}% დაიხარჯა
+          {always ? "." : ", და ელოდება, სანამ დემოებს ნახავ."} სხვა ზღვრები ქვემოთაა, `initiative`-ში.
         </p>
       </CardContent>
     </Card>

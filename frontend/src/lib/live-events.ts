@@ -17,7 +17,7 @@ let status: LiveStatus = "connecting";
 function notifyDemoReady(e: PortalEvent) {
   if (typeof Notification === "undefined" || Notification.permission !== "granted") return;
   const demoId = (e.data as { demo_id?: number } | null)?.demo_id;
-  const n = new Notification("Demo ready", { body: e.message.replace(/^Demo ready: /, ""), tag: `demo-${demoId}` });
+  const n = new Notification("დემო მზადაა", { body: e.message.replace(/^Demo ready: /, ""), tag: `demo-${demoId}` });
   n.onclick = () => {
     window.focus();
     // Not a component (no router here); a full navigation is fine for a notification click.

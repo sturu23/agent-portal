@@ -8,9 +8,9 @@ import { cn } from "@/lib/utils";
 export type TextSize = "small" | "normal" | "large";
 const KEY = "portal:text-size";
 const OPTIONS: { value: TextSize; label: string; px: number }[] = [
-  { value: "small", label: "Small", px: 14 },
-  { value: "normal", label: "Normal", px: 16 },
-  { value: "large", label: "Large", px: 18 },
+  { value: "small", label: "პატარა", px: 14 },
+  { value: "normal", label: "ჩვეულებრივი", px: 16 },
+  { value: "large", label: "დიდი", px: 18 },
 ];
 const listeners = new Set<() => void>();
 
@@ -48,10 +48,10 @@ export function TextSizeSetting() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Text size</CardTitle>
+        <CardTitle>ტექსტის ზომა</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
-        <div className="inline-flex rounded-lg border p-1" role="radiogroup" aria-label="Text size">
+        <div className="inline-flex rounded-lg border p-1" role="radiogroup" aria-label="ტექსტის ზომა">
           {OPTIONS.map((o) => (
             <button
               key={o.value}
@@ -70,7 +70,7 @@ export function TextSizeSetting() {
           ))}
         </div>
         <p className="text-sm text-muted-foreground">
-          Scales the whole interface. Saved in this browser only.
+          ცვლის მთელი ინტერფეისის ზომას. ინახება მხოლოდ ამ ბრაუზერში.
         </p>
       </CardContent>
     </Card>

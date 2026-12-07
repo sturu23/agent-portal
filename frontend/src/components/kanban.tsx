@@ -10,11 +10,11 @@ import { api, type Task, type TaskStatus } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const COLUMNS: { title: string; statuses: TaskStatus[] }[] = [
-  { title: "Backlog", statuses: ["backlog"] },
-  { title: "Ready", statuses: ["ready"] },
-  { title: "In progress", statuses: ["in_progress", "checks", "review"] },
-  { title: "Needs you", statuses: ["awaiting_approval", "blocked", "failed"] },
-  { title: "Done", statuses: ["done"] },
+  { title: "რიგის გარეთ", statuses: ["backlog"] },
+  { title: "მზადაა", statuses: ["ready"] },
+  { title: "მუშავდება", statuses: ["in_progress", "checks", "review"] },
+  { title: "შენ გჭირდება", statuses: ["awaiting_approval", "blocked", "failed"] },
+  { title: "დასრულდა", statuses: ["done"] },
 ];
 
 function TaskCard({ t, agents }: { t: Task; agents: Map<number, string> }) {
@@ -46,7 +46,7 @@ function TaskCard({ t, agents }: { t: Task; agents: Map<number, string> }) {
         </p>
       )}
       {t.status === "awaiting_approval" && (
-        <p className="text-amber-400">{t.merge_approved_at ? "Merging…" : "Waiting for your merge approval"}</p>
+        <p className="text-amber-400">{t.merge_approved_at ? "ერთდება…" : "შენს დასტურს ელოდება"}</p>
       )}
     </Link>
   );
@@ -72,7 +72,7 @@ export function Kanban({ projectId }: { projectId: number }) {
           <div className="h-1.5 w-48 overflow-hidden rounded-full bg-muted">
             <div className="h-full bg-emerald-500" style={{ width: `${(100 * done) / visible.length}%` }} />
           </div>
-          {done} of {visible.length} tasks done
+          შესრულდა {done} / {visible.length} ტასკი
         </div>
       )}
       <div className="grid gap-3 md:grid-cols-5">

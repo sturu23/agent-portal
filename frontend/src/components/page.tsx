@@ -26,7 +26,7 @@ export function ComingSoon({ phase, what }: { phase: number; what: string }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center">
       <Construction className="mb-3 size-6 text-muted-foreground" />
-      <p className="text-sm font-medium">Coming in Phase {phase}</p>
+      <p className="text-sm font-medium">დაემატება ფაზაში {phase}</p>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">{what}</p>
     </div>
   );

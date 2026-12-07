@@ -17,7 +17,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { api } from "@/lib/api";
 
-/** "Stop and retry with my note": stops the running run (its work is kept on the branch)
+/** "გაჩერება და ხელახლა ცდა შენიშვნით": stops the running run (its work is kept on the branch)
  * and runs the developer again with the note as feedback. */
 export function RetryNoteButton({
   taskId,
@@ -35,8 +35,8 @@ export function RetryNoteButton({
       qc.invalidateQueries({ queryKey: ["tasks"] });
       toast.success(
         r.result === "stopping"
-          ? "Stopping the run; the developer retries with your note"
-          : "Queued again with your note",
+          ? "ჩერდება; დეველოპერი შენი შენიშვნით ხელახლა ცდის"
+          : "შენი შენიშვნით ხელახლა ჩადგა რიგში",
       );
       setOpen(false);
       setNote("");
@@ -46,22 +46,22 @@ export function RetryNoteButton({
   return (
     <>
       <Button variant="outline" size={size} onClick={() => setOpen(true)}>
-        <RotateCcw className="size-4" /> Stop and retry with my note
+        <RotateCcw className="size-4" /> გაჩერება და ხელახლა ცდა შენიშვნით
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Stop and retry with a note</DialogTitle>
+            <DialogTitle>ხელახლა ცდა შენიშვნით</DialogTitle>
             <DialogDescription>
-              The current run stops and its work stays on the task branch. The developer then runs
-              again with your note as the first thing to fix.
+              მიმდინარე გაშვება ჩერდება, ნამუშევარი ტასკის ბრენჩზე რჩება. დეველოპერი
+              ხელახლა ეშვება და პირველ რიგში შენს შენიშვნას ასწორებს.
             </DialogDescription>
           </DialogHeader>
           <Textarea
             autoFocus
             rows={4}
             value={note}
-            placeholder="e.g. Don't touch the API; only change the button label."
+            placeholder="მაგ. API-ს ნუ შეეხები; მხოლოდ ღილაკის წარწერა შეცვალე."
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && note.trim()) retry.mutate();
@@ -69,10 +69,10 @@ export function RetryNoteButton({
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setOpen(false)}>
-              Cancel
+              გაუქმება
             </Button>
             <Button disabled={!note.trim() || retry.isPending} onClick={() => retry.mutate()}>
-              Stop and retry
+              ხელახლა ცდა
             </Button>
           </DialogFooter>
         </DialogContent>

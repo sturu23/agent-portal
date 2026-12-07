@@ -19,7 +19,7 @@ function AgentCard({ agent, names }: { agent: Agent; names: Map<string, string> 
     mutationFn: (enabled: boolean) => api.agents.update(agent.id, { enabled }),
     onSuccess: (a) => {
       qc.setQueryData<Agent[]>(["agents"], (old) => old?.map((x) => (x.id === a.id ? a : x)));
-      toast.success(`${a.name} ${a.enabled ? "enabled" : "disabled"}`);
+      toast.success(`${a.name}: ${a.enabled ? "ჩაირთო" : "გამოირთო"}`);
     },
     onError: (e) => toast.error(e.message),
   });
@@ -39,15 +39,15 @@ function AgentCard({ agent, names }: { agent: Agent; names: Map<string, string> 
           checked={agent.enabled}
           disabled={toggle.isPending}
           onCheckedChange={(v) => toggle.mutate(v)}
-          aria-label={`Enable ${agent.name}`}
+          aria-label={`${agent.name}-ის ჩართვა`}
         />
       </CardHeader>
       <CardContent className="space-y-3 text-xs">
         <div className="flex flex-wrap items-center gap-1.5">
           <Badge variant="secondary">{shortModel(agent.default_model)}</Badge>
-          <Badge variant="outline">idle</Badge>
-          {!agent.is_seed && <Badge variant="outline">custom</Badge>}
-          {agent.prompt_customized && agent.is_seed && <Badge variant="outline">edited prompt</Badge>}
+          <Badge variant="outline">თავისუფალია</Badge>
+          {!agent.is_seed && <Badge variant="outline">ჩემი</Badge>}
+          {agent.prompt_customized && agent.is_seed && <Badge variant="outline">შეცვლილი ინსტრუქცია</Badge>}
         </div>
         {agent.can_delegate_to.length > 0 && (
           <div className="flex items-start gap-1.5 text-muted-foreground">
@@ -57,13 +57,13 @@ function AgentCard({ agent, names }: { agent: Agent; names: Map<string, string> 
         )}
         <div className="grid grid-cols-3 gap-2 border-t pt-2 text-muted-foreground">
           <div>
-            <div className="text-foreground">—</div>success
+            <div className="text-foreground">—</div>წარმატება
           </div>
           <div>
-            <div className="text-foreground">—</div>review rds
+            <div className="text-foreground">—</div>შემოწმებები
           </div>
           <div>
-            <div className="text-foreground">—</div>tokens/task
+            <div className="text-foreground">—</div>ტოკენი/ტასკი
           </div>
         </div>
       </CardContent>
@@ -79,15 +79,15 @@ export default function AgentsPage() {
   return (
     <>
       <PageHeader
-        title="Agents"
+        title="აგენტები"
         description={
           agents.data
-            ? `${enabled} of ${agents.data.length} enabled. Stats fill in once runs start (Phase 2).`
+            ? `ჩართულია ${enabled} / ${agents.data.length}. სტატისტიკა „ანალიტიკაშია“.`
             : undefined
         }
         actions={
           <Button nativeButton={false} render={<Link href="/agents/new" />}>
-            <Plus className="size-4" /> New agent
+            <Plus className="size-4" /> ახალი აგენტი
           </Button>
         }
       />

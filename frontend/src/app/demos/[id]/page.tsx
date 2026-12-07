@@ -18,7 +18,7 @@ export default function DemoPage() {
   return (
     <>
       <Link href="/demos" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Demos
+        <ArrowLeft className="size-4" /> დემოები
       </Link>
       <Suspense fallback={<LoadingRows rows={4} />}>
         <DemoPageInner />

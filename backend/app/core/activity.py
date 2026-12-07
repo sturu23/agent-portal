@@ -112,12 +112,12 @@ def step_payload(run: Run, seq: int, step: Any) -> dict[str, Any]:
 
 STAGES = ("developer", "checks", "review", "security", "approval", "merged")
 LABELS = {
-    "developer": "Developer",
-    "checks": "Checks",
-    "review": "Review",
+    "developer": "დეველოპერი",
+    "checks": "ტესტები",
+    "review": "შემოწმება",
     "security": "Security",
-    "approval": "My approval",
-    "merged": "Merged",
+    "approval": "ჩემი დასტური",
+    "merged": "შეერთდა",
 }
 # done ✓ · running ● · waiting ⏳ (queued / needs me) · failed ✗ · pending (not reached yet)
 BLOCKED_AT = {"checks": "checks", "review": "review", "merge": "merged"}

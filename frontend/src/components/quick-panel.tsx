@@ -11,15 +11,16 @@ import { RetryNoteButton } from "@/components/retry-note";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
+import { ka } from "@/lib/labels";
 import { api, type QuickTask } from "@/lib/api";
 import { formatTokens } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const STEPS = [
-  { key: "developing", label: "Developer" },
-  { key: "checks", label: "Checks" },
-  { key: "review", label: "Review" },
-  { key: "merged", label: "Merged" },
+  { key: "developing", label: "დეველოპერი" },
+  { key: "checks", label: "ტესტები" },
+  { key: "review", label: "შემოწმება" },
+  { key: "merged", label: "შეერთდა" },
 ] as const;
 const STEP_OF: Record<string, number> = {
   queued: -1,
@@ -35,7 +36,7 @@ const RUNNING = new Set(["developing", "checks", "review", "reviewing", "merging
 function elapsed(q: QuickTask, now: number): string {
   const s = q.finished ? q.elapsed_s : (now - new Date(q.created_at).getTime()) / 1000;
   const n = Math.max(0, Math.round(s));
-  return n < 60 ? `${n}s` : `${Math.floor(n / 60)}m ${String(n % 60).padStart(2, "0")}s`;
+  return n < 60 ? `${n} წმ` : `${Math.floor(n / 60)} წთ ${String(n % 60).padStart(2, "0")} წმ`;
 }
 
 function Steps({ stage }: { stage: string }) {
@@ -87,9 +88,9 @@ function QuickRow({ q, now }: { q: QuickTask; now: number }) {
           #{q.id} {q.title}
         </Link>
         <span className="flex items-center gap-3 font-mono text-xs text-muted-foreground">
-          <span title="Wall time since you sent it">{elapsed(q, now)}</span>
-          <span title={`${q.tokens.toLocaleString()} tokens (effective: cache reads at 10%)`}>
-            {formatTokens(q.effective_tokens)} eff. tokens
+          <span title="რამდენი დრო გავიდა გაგზავნიდან">{elapsed(q, now)}</span>
+          <span title={`${q.tokens.toLocaleString()} ტოკენი (ქეშიდან წაკითხული 10%-ად ითვლება)`}>
+            {formatTokens(q.effective_tokens)} ტოკენი
           </span>
         </span>
       </div>
@@ -97,10 +98,10 @@ function QuickRow({ q, now }: { q: QuickTask; now: number }) {
         {q.stage in END_STYLE ? (
           <span className={cn("text-sm", END_STYLE[q.stage])}>
             {q.stage === "converted" ? (
-              <>Too big for quick mode: planned as a goal (plan #{q.plan_id}, see Goals)</>
+              <>სწრაფი რეჟიმისთვის დიდია: მიზნად დაიგეგმა (გეგმა #{q.plan_id}, ნახე მიზნები)</>
             ) : (
               <>
-                {q.stage}
+                {ka(q.stage)}
                 {q.blocked_reason ? `: ${q.blocked_reason}` : ""}
               </>
             )}
@@ -138,7 +139,7 @@ export function QuickPanel({ projectId }: { projectId: number }) {
     mutationFn: () => api.quick.create(projectId, text),
     onSuccess: (q) => {
       qc.invalidateQueries({ queryKey: ["tasks"] });
-      toast.success(`Quick change #${q.id} queued`);
+      toast.success(`სწრაფი ცვლილება #${q.id} რიგშია`);
       setText("");
     },
     onError: (e) => toast.error(e.message),
@@ -149,7 +150,7 @@ export function QuickPanel({ projectId }: { projectId: number }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Zap className="size-4 text-amber-400" /> Quick change
+          <Zap className="size-4 text-amber-400" /> სწრაფი ცვლილება
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
@@ -157,19 +158,18 @@ export function QuickPanel({ projectId }: { projectId: number }) {
           <Textarea
             rows={2}
             value={text}
-            placeholder="One small change, e.g. “Rename the Save button to Save draft”. Ctrl+Enter to send."
+            placeholder="ერთი პატარა ცვლილება, მაგ. „ღილაკს Save-ის ნაცვლად „შენახვა“ დააწერე“. Ctrl+Enter აგზავნის."
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) send();
             }}
           />
           <Button disabled={!text.trim() || create.isPending} onClick={send}>
-            <Zap className="size-4" /> Run
+            <Zap className="size-4" /> გაშვება
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">
-          One developer run (Sonnet) on a fresh branch → checks → Haiku review → merged automatically.
-          No CTO planning; if the developer finds it too big, it becomes a normal goal.
+          ერთი დეველოპერი (Sonnet) ცალკე ბრენჩზე → ტესტები → შემოწმება (Haiku) → ავტომატური შეერთება. CTO არ გეგმავს; თუ საქმე დიდი აღმოჩნდა, ჩვეულებრივ მიზნად იქცევა.
         </p>
         {list.isError && <ErrorBox error={list.error} />}
         {list.data && list.data.length > 0 && (

@@ -12,22 +12,23 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { WorkerPausedBanner } from "@/components/worker-paused-banner";
+import { ka } from "@/lib/labels";
 import { api, type AgentActivity, type PipelineTask, type PortalEvent } from "@/lib/api";
 import { formatTokens, timeAgo } from "@/lib/format";
 import { ACTIVITY_KEY, type LiveStatus, useLiveStatus } from "@/lib/live-events";
 import { cn } from "@/lib/utils";
 
 const LIVE: Record<LiveStatus, { label: string; dot: string }> = {
-  live: { label: "Live", dot: "bg-emerald-500" },
-  connecting: { label: "Connecting…", dot: "bg-zinc-500" },
-  reconnecting: { label: "Reconnecting…", dot: "bg-amber-500" },
+  live: { label: "პირდაპირი", dot: "bg-emerald-500" },
+  connecting: { label: "უკავშირდება…", dot: "bg-zinc-500" },
+  reconnecting: { label: "ხელახლა უკავშირდება…", dot: "bg-amber-500" },
 };
 
 const AGENT_STATE: Record<string, { label: string; dot: string }> = {
-  working: { label: "working", dot: "bg-violet-500 animate-pulse" },
-  waiting: { label: "waiting", dot: "bg-sky-500" },
-  blocked: { label: "blocked", dot: "bg-amber-500" },
-  idle: { label: "idle", dot: "bg-zinc-600" },
+  working: { label: "მუშაობს", dot: "bg-violet-500 animate-pulse" },
+  waiting: { label: "ელოდება", dot: "bg-sky-500" },
+  blocked: { label: "გაჭედილია", dot: "bg-amber-500" },
+  idle: { label: "თავისუფალია", dot: "bg-zinc-600" },
 };
 
 /** Re-render every second (client clock only; no server polling). */
@@ -71,7 +72,7 @@ function TracePanel({ runId }: { runId: number }) {
           </span>
         </div>
       ))}
-      {run.data.steps.length === 0 && <p className="px-2 py-1 text-muted-foreground">No steps yet.</p>}
+      {run.data.steps.length === 0 && <p className="px-2 py-1 text-muted-foreground">ნაბიჯები ჯერ არ არის.</p>}
     </div>
   );
 }
@@ -105,13 +106,13 @@ function AgentCard({
           <>
             <div className="text-sm">
               <span className="text-muted-foreground">{cur.project_name ?? "—"} · </span>
-              {cur.task_id ? `#${cur.task_id} ${cur.task_title ?? ""}` : `${cur.kind} run`}
+              {cur.task_id ? `#${cur.task_id} ${cur.task_title ?? ""}` : ka(cur.kind)}
             </div>
             <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
               <ModelBadge model={cur.model} />
-              <Badge variant="outline" className="text-[0.8125rem]">{cur.kind}</Badge>
+              <Badge variant="outline" className="text-[0.8125rem]">{ka(cur.kind)}</Badge>
               <span className="tabular-nums">{elapsed(cur.started_at, now)}</span>
-              <span>· {formatTokens(cur.tokens)} tokens</span>
+              <span>· {formatTokens(cur.tokens)} ტოკენი</span>
             </div>
             <ul className="space-y-0.5 text-xs">
               {a.steps.map((s) => (
@@ -119,7 +120,7 @@ function AgentCard({
                   › {s.text}
                 </li>
               ))}
-              {a.steps.length === 0 && <li className="text-muted-foreground">starting…</li>}
+              {a.steps.length === 0 && <li className="text-muted-foreground">იწყებს…</li>}
             </ul>
           </>
         )}
@@ -134,14 +135,14 @@ function AgentCard({
             )}
           </div>
         )}
-        {!cur && !a.focus_task && <p className="text-xs text-muted-foreground">Nothing to do right now.</p>}
+        {!cur && !a.focus_task && <p className="text-xs text-muted-foreground">ახლა საქმე არ აქვს.</p>}
       </button>
 
       {open && (
         <CardContent className="grid gap-4 border-t p-3 lg:grid-cols-2">
           <div className="min-w-0">
-            <div className="mb-1.5 text-xs font-medium text-muted-foreground">Live trace</div>
-            {cur ? <TracePanel runId={cur.run_id} /> : <p className="text-xs text-muted-foreground">No run in progress.</p>}
+            <div className="mb-1.5 text-xs font-medium text-muted-foreground">რას აკეთებს ახლა</div>
+            {cur ? <TracePanel runId={cur.run_id} /> : <p className="text-xs text-muted-foreground">ახლა არ მუშაობს.</p>}
             {cur?.task_id && (
               <Link href={`/tasks/${cur.task_id}`} className="mt-2 inline-block text-xs hover:underline">
                 Open task #{cur.task_id} →
@@ -149,7 +150,7 @@ function AgentCard({
             )}
           </div>
           <div className="min-w-0">
-            <div className="mb-1.5 text-xs font-medium text-muted-foreground">Last {a.recent.length} runs</div>
+            <div className="mb-1.5 text-xs font-medium text-muted-foreground">ბოლო {a.recent.length} გაშვება</div>
             <div className="divide-y rounded-md border text-xs">
               {a.recent.map((r) => (
                 <Link
@@ -160,14 +161,14 @@ function AgentCard({
                 >
                   <StatusBadge status={r.verdict === "rejected" ? "rejected" : r.status} />
                   <span className="min-w-0 flex-1 truncate">
-                    {r.task_id ? `#${r.task_id} ${r.task_title ?? ""}` : r.kind}
+                    {r.task_id ? `#${r.task_id} ${r.task_title ?? ""}` : ka(r.kind)}
                   </span>
                   <span className="shrink-0 tabular-nums text-muted-foreground">
                     {formatTokens(r.tokens)} · {formatDuration(r.duration_ms)}
                   </span>
                 </Link>
               ))}
-              {a.recent.length === 0 && <p className="px-2 py-1.5 text-muted-foreground">No runs yet.</p>}
+              {a.recent.length === 0 && <p className="px-2 py-1.5 text-muted-foreground">გაშვებები ჯერ არ ყოფილა.</p>}
             </div>
           </div>
         </CardContent>
@@ -179,13 +180,13 @@ function AgentCard({
 // --- 2. Pipeline ------------------------------------------------------------------------
 
 const STAGE_ICON: Record<string, { icon: React.ReactNode; cls: string; title: string }> = {
-  done: { icon: <Check className="size-3" />, cls: "border-emerald-600 text-emerald-400", title: "done" },
-  running: { icon: <Loader2 className="size-3 animate-spin" />, cls: "border-violet-500 text-violet-300", title: "running" },
-  waiting: { icon: <Clock className="size-3" />, cls: "border-amber-500 text-amber-400", title: "waiting" },
-  failed: { icon: <X className="size-3" />, cls: "border-red-600 text-red-400", title: "failed" },
-  skipped: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "skipped" },
-  cancelled: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "cancelled" },
-  pending: { icon: null, cls: "border-zinc-700 text-zinc-400", title: "not reached" },
+  done: { icon: <Check className="size-3" />, cls: "border-emerald-600 text-emerald-400", title: "დასრულდა" },
+  running: { icon: <Loader2 className="size-3 animate-spin" />, cls: "border-violet-500 text-violet-300", title: "მიმდინარეობს" },
+  waiting: { icon: <Clock className="size-3" />, cls: "border-amber-500 text-amber-400", title: "ელოდება" },
+  failed: { icon: <X className="size-3" />, cls: "border-red-600 text-red-400", title: "ჩავარდა" },
+  skipped: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "გამოტოვდა" },
+  cancelled: { icon: <Minus className="size-3" />, cls: "border-zinc-700 text-zinc-400", title: "გაუქმდა" },
+  pending: { icon: null, cls: "border-zinc-700 text-zinc-400", title: "ჯერ არ მისულა" },
 };
 
 function PipelineRow({ t }: { t: PipelineTask }) {
@@ -224,8 +225,8 @@ function PipelineRow({ t }: { t: PipelineTask }) {
         })}
       </div>
       <div className="flex w-40 shrink-0 justify-end gap-2 text-xs text-muted-foreground">
-        {t.review_round > 0 && <span>review {t.review_round}</span>}
-        {t.retries > 0 && <span>retries {t.retries}</span>}
+        {t.review_round > 0 && <span>შემოწმება {t.review_round}</span>}
+        {t.retries > 0 && <span>ხელახლა {t.retries}</span>}
         <span title={t.updated_at}>{timeAgo(t.updated_at)}</span>
       </div>
     </div>
@@ -275,35 +276,35 @@ function Log() {
         <>
           <div className="mb-2 flex flex-wrap items-center gap-2">
             <select className={select} value={project} onChange={(e) => setProject(e.target.value)}>
-              <option value="">All projects</option>
+              <option value="">ყველა პროექტი</option>
               {projects.data?.map((p) => (
                 <option key={p.id} value={p.id}>{p.name}</option>
               ))}
             </select>
             <select className={select} value={actor} onChange={(e) => setActor(e.target.value)}>
-              <option value="">All agents</option>
+              <option value="">ყველა აგენტი</option>
               {actors.map((a) => (
                 <option key={a} value={a}>{a}</option>
               ))}
             </select>
             <select className={select} value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">All types</option>
+              <option value="">ყველა ტიპი</option>
               {types.map((t) => (
                 <option key={t} value={t}>{t}</option>
               ))}
             </select>
             <label className="ml-2 flex items-center gap-2 text-xs text-muted-foreground">
-              <Switch checked={system} onCheckedChange={setSystem} size="sm" /> Show system events
+              <Switch checked={system} onCheckedChange={setSystem} size="sm" /> სისტემური მოვლენებიც
             </label>
           </div>
           {events.isError && <ErrorBox error={events.error} />}
           <Card className="py-0">
             <CardContent className="divide-y p-0">
-              {shown.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">No events match.</p>}
+              {shown.length === 0 && <p className="px-4 py-3 text-sm text-muted-foreground">მოვლენები არ მოიძებნა.</p>}
               {shown.map((e) => (
                 <div key={e.id} className="flex items-center gap-3 px-4 py-2 text-sm">
                   {e.type === "demo.ready" ? (
-                    <Badge className="shrink-0 bg-emerald-600 text-[0.8125rem] text-white">Demo ready</Badge>
+                    <Badge className="shrink-0 bg-emerald-600 text-[0.8125rem] text-white">დემო მზადაა</Badge>
                   ) : (
                     <Badge variant="outline" className="shrink-0 font-mono text-[0.8125rem]">{e.type}</Badge>
                   )}
@@ -348,8 +349,8 @@ export default function ActivityPage() {
   return (
     <>
       <PageHeader
-        title="Activity"
-        description="What every agent is doing, and where each task is in the pipeline."
+        title="აქტივობა"
+        description="რას აკეთებს თითო აგენტი და რომელ ეტაპზეა თითო ტასკი."
         actions={
           <span className="flex items-center gap-2 text-xs text-muted-foreground">
             <span className={cn("size-2 rounded-full", live.dot)} />
@@ -363,7 +364,7 @@ export default function ActivityPage() {
       {overview.data && (
         <div className="space-y-8">
           <section>
-            <h2 className="mb-3 text-xl font-semibold">Agents</h2>
+            <h2 className="mb-3 text-xl font-semibold">აგენტები</h2>
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {overview.data.agents.map((a) => (
                 <AgentCard
@@ -379,11 +380,11 @@ export default function ActivityPage() {
 
           <section>
             <h2 className="mb-3 text-xl font-semibold">
-              Task pipeline <span className="font-normal text-muted-foreground">· active and last 24 h</span>
+              ტასკების ეტაპები <span className="font-normal text-muted-foreground">· მიმდინარე და ბოლო 24 საათი</span>
             </h2>
             {overview.data.pipeline.length === 0 && (
               <p className="rounded-lg border border-dashed py-8 text-center text-sm text-muted-foreground">
-                No active tasks.
+                აქტიური ტასკი არ არის.
               </p>
             )}
             <div className="space-y-4">

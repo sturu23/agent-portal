@@ -44,11 +44,11 @@ type FormState = {
 };
 
 const LIMITS: { key: keyof FormState; label: string; hint: string }[] = [
-  { key: "max_turns", label: "Max turns", hint: "per run" },
-  { key: "max_tool_calls", label: "Max tool calls", hint: "per run" },
-  { key: "max_output_tokens", label: "Max output tokens", hint: "per run" },
-  { key: "timeout_s", label: "Timeout (s)", hint: "per run" },
-  { key: "max_cost_per_task_usd", label: "Max cost / task ($)", hint: "blank = no limit" },
+  { key: "max_turns", label: "ნაბიჯების ლიმიტი", hint: "ერთ გაშვებაზე" },
+  { key: "max_tool_calls", label: "ბრძანებების ლიმიტი", hint: "ერთ გაშვებაზე" },
+  { key: "max_output_tokens", label: "პასუხის ტოკენების ლიმიტი", hint: "ერთ გაშვებაზე" },
+  { key: "timeout_s", label: "დროის ლიმიტი (წმ)", hint: "ერთ გაშვებაზე" },
+  { key: "max_cost_per_task_usd", label: "ფასის ლიმიტი ტასკზე ($)", hint: "ცარიელი = შეუზღუდავი" },
 ];
 
 function toForm(a?: Agent): FormState {
@@ -117,7 +117,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
       return api.agents.update(agent.id, update);
     },
     onSuccess: (a) => {
-      done(a, isNew ? `Agent '${a.name}' created` : "Saved");
+      done(a, isNew ? `აგენტი „${a.name}“ შეიქმნა` : "შენახულია");
       if (isNew) router.push(`/agents/${a.id}`);
       else setF(toForm(a));
     },
@@ -126,7 +126,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
   const reset = useMutation({
     mutationFn: () => api.agents.resetPrompt(agent!.id),
     onSuccess: (a) => {
-      done(a, "Prompt reset to default");
+      done(a, "ინსტრუქცია საწყისზე დაბრუნდა");
       setF(toForm(a));
     },
     onError: (e) => toast.error(e.message),
@@ -135,7 +135,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
     mutationFn: () => api.agents.remove(agent!.id),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ["agents"] });
-      toast.success("Agent deleted");
+      toast.success("აგენტი წაიშალა");
       router.push("/agents");
     },
     onError: (e) => toast.error(e.message),
@@ -152,13 +152,13 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
       className="space-y-4"
     >
       <PageHeader
-        title={isNew ? "New agent" : agent.name}
-        description={isNew ? "Custom agents can be deleted; seed agents can only be disabled." : agent.role}
+        title={isNew ? "ახალი აგენტი" : agent.name}
+        description={isNew ? "შენი შექმნილი აგენტი იშლება; საწყისი აგენტი მხოლოდ ითიშება." : agent.role}
         actions={
           <>
             {!isNew && agent.is_seed && (
               <Button type="button" variant="outline" disabled={reset.isPending} onClick={() => reset.mutate()}>
-                <RotateCcw className="size-4" /> Reset prompt
+                <RotateCcw className="size-4" /> ინსტრუქციის აღდგენა
               </Button>
             )}
             {!isNew && !agent.is_seed && (
@@ -168,11 +168,11 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
                 disabled={remove.isPending}
                 onClick={() => (confirmDelete ? remove.mutate() : setConfirmDelete(true))}
               >
-                <Trash2 className="size-4" /> {confirmDelete ? "Click to confirm" : "Delete"}
+                <Trash2 className="size-4" /> {confirmDelete ? "დასადასტურებლად დააჭირე" : "წაშლა"}
               </Button>
             )}
             <Button type="submit" disabled={save.isPending}>
-              {save.isPending ? "Saving…" : isNew ? "Create agent" : "Save"}
+              {save.isPending ? "ინახება…" : isNew ? "აგენტის შექმნა" : "შენახვა"}
             </Button>
           </>
         }
@@ -180,15 +180,15 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
       <Card>
         <CardHeader>
-          <CardTitle>Identity</CardTitle>
+          <CardTitle>ვინაობა</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5">
-            <Label htmlFor="name">Name</Label>
+            <Label htmlFor="name">სახელი</Label>
             <Input id="name" required value={f.name} onChange={(e) => set("name", e.target.value)} />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="key">Key</Label>
+            <Label htmlFor="key">კოდი</Label>
             <Input
               id="key"
               required
@@ -200,19 +200,19 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
             />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="role">Role</Label>
+            <Label htmlFor="role">როლი</Label>
             <Input id="role" value={f.role} onChange={(e) => set("role", e.target.value)} />
           </div>
           <div className="flex items-center gap-2">
             <Switch id="enabled" checked={f.enabled} onCheckedChange={(v) => set("enabled", v)} />
-            <Label htmlFor="enabled">Enabled</Label>
+            <Label htmlFor="enabled">ჩართულია</Label>
           </div>
         </CardContent>
       </Card>
 
       <Card>
         <CardHeader>
-          <CardTitle>System prompt</CardTitle>
+          <CardTitle>ინსტრუქცია</CardTitle>
         </CardHeader>
         <CardContent className="space-y-1.5">
           <Textarea
@@ -222,8 +222,8 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
             onChange={(e) => set("system_prompt", e.target.value)}
           />
           <p className="text-xs text-muted-foreground">
-            {f.system_prompt.length} chars (~{Math.ceil(f.system_prompt.length / 4)} tokens). Keep it short
-            and stable: it is the cached prefix of every run.
+            {f.system_prompt.length} სიმბოლო (~{Math.ceil(f.system_prompt.length / 4)} ტოკენი). იყოს მოკლე
+            და უცვლელი: ყოველ გაშვებას ახლავს და ქეშიდან იკითხება.
           </p>
         </CardContent>
       </Card>
@@ -231,11 +231,11 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Models</CardTitle>
+            <CardTitle>მოდელები</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="space-y-1.5">
-              <Label>Default (fallback) model</Label>
+              <Label>ძირითადი მოდელი</Label>
               <Select value={f.default_model} onValueChange={(v) => v && set("default_model", v)}>
                 <SelectTrigger className="w-full">
                   <SelectValue />
@@ -251,7 +251,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
               <p className="text-xs text-muted-foreground">The model router picks per task; this is the fallback.</p>
             </div>
             <div className="space-y-2">
-              <Label>Allowed models</Label>
+              <Label>ნებადართული მოდელები</Label>
               {MODELS.map((m) => (
                 <label key={m} className="flex items-center gap-2 text-sm">
                   <Checkbox
@@ -267,7 +267,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Limits</CardTitle>
+            <CardTitle>ლიმიტები</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-3">
             {LIMITS.map(({ key, label, hint }) => (
@@ -291,25 +291,25 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Tools</CardTitle>
+            <CardTitle>ხელსაწყოები</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="tools">Allowed tools</Label>
+              <Label htmlFor="tools">ნებადართული ხელსაწყოები</Label>
               <Input
                 id="tools"
                 className="font-mono text-xs"
                 value={f.allowed_tools}
                 onChange={(e) => set("allowed_tools", e.target.value)}
               />
-              <p className="text-xs text-muted-foreground">Comma-separated Claude Code tool names.</p>
+              <p className="text-xs text-muted-foreground">Claude Code-ის ხელსაწყოების სახელები, მძიმით გამოყოფილი.</p>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="mcp">MCP servers</Label>
+              <Label htmlFor="mcp">MCP სერვერები</Label>
               <Input
                 id="mcp"
                 className="font-mono text-xs"
-                placeholder="(Phase 4)"
+                placeholder="(არ არის დამატებული)"
                 value={f.mcp_servers}
                 onChange={(e) => set("mcp_servers", e.target.value)}
               />
@@ -319,7 +319,7 @@ function AgentEditor({ agent, all }: { agent?: Agent; all: Agent[] }) {
 
         <Card>
           <CardHeader>
-            <CardTitle>Can delegate to</CardTitle>
+            <CardTitle>ვის შეუძლია გადასცეს საქმე</CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2">
             {others.map((a) => (
@@ -355,7 +355,7 @@ function AgentPageInner() {
   return (
     <>
       <Link href="/agents" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="size-4" /> Agents
+        <ArrowLeft className="size-4" /> აგენტები
       </Link>
       {error ? (
         <ErrorBox error={error} />

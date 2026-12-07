@@ -21,8 +21,8 @@ export default function DemosPage() {
   return (
     <>
       <PageHeader
-        title="Demos"
-        description="What the team built at each finished milestone and goal: summary, screenshots, results, live preview. Tell them what to change."
+        title="დემოები"
+        description="რა ააწყო გუნდმა: მოკლე აღწერა, სურათები, შედეგები და ცოცხალი ნახვა. დაწერე, რა შეცვალონ."
         actions={<NotificationToggle />}
       />
       {demos.isPending && <LoadingRows rows={3} />}
@@ -30,7 +30,7 @@ export default function DemosPage() {
       {demos.data?.length === 0 && (
         <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-16 text-center text-sm text-muted-foreground">
           <Presentation className="mb-3 size-6" />
-          No demos yet. A demo appears when a milestone or a whole goal is done.
+          დემოები ჯერ არ არის. ჩნდება, როცა ეტაპი ან მთელი მიზანი სრულდება.
         </div>
       )}
       <div className="grid gap-3 lg:grid-cols-2">
@@ -40,7 +40,7 @@ export default function DemosPage() {
       </div>
       {(demos.data?.length ?? 0) > LATEST && (
         <Button variant="ghost" className="mt-3" onClick={() => setAll(!all)}>
-          {all ? "Show only the latest" : `Show ${demos.data!.length - LATEST} older`}
+          {all ? "მხოლოდ ბოლოები" : `კიდევ ${demos.data!.length - LATEST} ძველის ჩვენება`}
         </Button>
       )}
     </>

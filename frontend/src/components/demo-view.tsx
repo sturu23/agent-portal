@@ -56,16 +56,16 @@ export function DemoStatusBadge({ demo }: { demo: Demo }) {
   if (demo.status !== "ready") {
     return (
       <Badge variant="outline" className="border-violet-500 bg-violet-500/10 text-violet-300">
-        <Loader2 className="size-3 animate-spin" /> {demo.status === "smoke" ? "starting the app" : "preparing"}
+        <Loader2 className="size-3 animate-spin" /> {demo.status === "smoke" ? "აპი ეშვება" : "მზადდება"}
       </Badge>
     );
   }
   if (!demo.seen_at) {
-    return <Badge className="bg-emerald-600 text-white">new</Badge>;
+    return <Badge className="bg-emerald-600 text-white">ახალი</Badge>;
   }
   return (
     <Badge variant="outline" className="border-emerald-700 text-emerald-400">
-      ready
+      მზადაა
     </Badge>
   );
 }
@@ -93,7 +93,7 @@ export function DemoCard({ demo, showProject = false }: { demo: Demo; showProjec
       <div className="min-w-0 flex-1 space-y-1">
         <div className="flex items-center gap-2">
           <span className="text-xs uppercase tracking-wide text-muted-foreground">
-            {demo.kind === "goal" ? "Goal demo" : "Milestone demo"}
+            {demo.kind === "goal" ? "მიზნის დემო" : "ეტაპის დემო"}
             {showProject && ` · ${demo.project_name}`}
           </span>
           <span className="ml-auto">
@@ -104,8 +104,8 @@ export function DemoCard({ demo, showProject = false }: { demo: Demo; showProjec
         <p className="line-clamp-2 text-sm text-muted-foreground">
           {demo.summary ??
             (demo.status === "ready"
-              ? `${screenshots.length} screenshots · ${endpoints.length} endpoints`
-              : "Preparing screenshots and a summary…")}
+              ? `${screenshots.length} სურათი · ${endpoints.length} API მისამართი`
+              : "მზადდება სურათები და აღწერა…")}
         </p>
         <p className="text-xs text-muted-foreground">
           {timeAgo(demo.ready_at ?? demo.created_at)}
@@ -158,9 +158,9 @@ function PreviewControls({ demo }: { demo: Demo }) {
     }
     const tab = window.open("about:blank", "_blank");
     if (tab) {
-      tab.document.title = "Starting preview…";
+      tab.document.title = "ეშვება…";
       tab.document.body.innerHTML =
-        '<p style="font:16px system-ui;padding:2rem;color:#888">Starting the app from main… this tab opens it when it is ready.</p>';
+        '<p style="font:16px system-ui;padding:2rem;color:#888">აპი ეშვება… მზად რომ იქნება, აქ გაიხსნება.</p>';
     }
     pending.current = tab;
     start.mutate();
@@ -172,11 +172,11 @@ function PreviewControls({ demo }: { demo: Demo }) {
       <div className="flex flex-wrap items-center gap-2">
         <Button onClick={open} disabled={start.isPending || BUSY_PREVIEW.includes(state)}>
           {BUSY_PREVIEW.includes(state) ? <Loader2 className="size-4 animate-spin" /> : <ExternalLink className="size-4" />}
-          {state === "running" ? "Open live preview" : BUSY_PREVIEW.includes(state) ? "Starting preview…" : "Open live preview"}
+          {state === "running" ? "ცოცხლად ნახვა" : BUSY_PREVIEW.includes(state) ? "ეშვება…" : "ცოცხლად ნახვა"}
         </Button>
         {(state === "running" || state === "starting" || state === "requested") && (
           <Button variant="outline" onClick={() => stop.mutate()} disabled={stop.isPending}>
-            <Square className="size-4" /> Stop preview
+            <Square className="size-4" /> ნახვის გაჩერება
           </Button>
         )}
         {state === "running" && p.url && (
@@ -194,7 +194,7 @@ function PreviewControls({ demo }: { demo: Demo }) {
             rel="noreferrer"
             className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground hover:underline"
           >
-            <ExternalLink className="size-3" /> API docs
+            <ExternalLink className="size-3" /> API დოკუმენტაცია
           </a>
         )}
       </div>
@@ -204,7 +204,7 @@ function PreviewControls({ demo }: { demo: Demo }) {
         </pre>
       )}
       {state === "stopped" && p.stopped_reason && (
-        <p className="text-xs text-muted-foreground">Last preview {p.stopped_reason}.</p>
+        <p className="text-xs text-muted-foreground">ბოლო ნახვა: {p.stopped_reason}.</p>
       )}
     </div>
   );
@@ -224,10 +224,10 @@ function RegenerateButtons({ demo }: { demo: Demo }) {
   return (
     <div className="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" onClick={() => regen.mutate(false)} disabled={regen.isPending}>
-        <RefreshCw className="size-4" /> Regenerate summary
+        <RefreshCw className="size-4" /> აღწერის თავიდან დაწერა
       </Button>
       <Button variant="ghost" size="sm" onClick={() => regen.mutate(true)} disabled={regen.isPending}>
-        <ImageIcon className="size-4" /> Retake screenshots
+        <ImageIcon className="size-4" /> სურათების თავიდან გადაღება
       </Button>
     </div>
   );
@@ -243,7 +243,7 @@ function FeedbackBox({ demo }: { demo: Demo }) {
       qc.invalidateQueries({ queryKey: ["demos"] });
       qc.invalidateQueries({ queryKey: ["projects"] });
       setText("");
-      toast.success(d.feedback ? "Feedback sent: the CTO turns it into tasks" : "Noted: the team continues");
+      toast.success(d.feedback ? "შენიშვნა გაიგზავნა: CTO ტასკებად აქცევს" : "მიღებულია: გუნდი აგრძელებს");
     },
     onError: (e) => toast.error(e.message),
   });
@@ -254,7 +254,7 @@ function FeedbackBox({ demo }: { demo: Demo }) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <MessageSquare className="size-5" /> Your feedback
+          <MessageSquare className="size-5" /> შენი აზრი
         </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
@@ -263,13 +263,13 @@ function FeedbackBox({ demo }: { demo: Demo }) {
             <p className="whitespace-pre-wrap">{demo.feedback}</p>
             <p className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
               {busy && <Loader2 className="size-3 animate-spin" />}
-              {demo.feedback_state === "queued" && "Waiting for the CTO…"}
-              {demo.feedback_state === "processing" && "The CTO is turning it into tasks…"}
+              {demo.feedback_state === "queued" && "CTO-ს ელოდება…"}
+              {demo.feedback_state === "processing" && "CTO ტასკებად აქცევს…"}
               {demo.feedback_state === "done" && (
                 <>
                   <CircleCheck className="size-3 text-emerald-400" />
                   {result.summary}
-                  {!!result.task_ids?.length && ` · ${result.task_ids.length} new tasks: `}
+                  {!!result.task_ids?.length && ` · ${result.task_ids.length} ახალი ტასკი: `}
                   {result.task_ids?.map((id) => (
                     <Link key={id} href={`/tasks/${id}`} className="font-mono hover:underline">
                       #{id}
@@ -287,15 +287,15 @@ function FeedbackBox({ demo }: { demo: Demo }) {
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={4}
-          placeholder="What should change? e.g. “The play button is too small; add a speed slider.” The CTO turns it into follow-up tasks (one goal round)."
+          placeholder="რა შეიცვალოს? მაგ. „დაკვრის ღილაკი პატარაა; სიჩქარის სლაიდერი დაამატე“. CTO ამას ტასკებად აქცევს."
           disabled={busy || demo.status !== "ready"}
         />
         <div className="flex flex-wrap gap-2">
           <Button disabled={!text.trim() || busy || send.isPending} onClick={() => send.mutate(text)}>
-            <Send className="size-4" /> Send feedback
+            <Send className="size-4" /> გაგზავნა
           </Button>
           <Button variant="outline" disabled={busy || send.isPending || demo.status !== "ready"} onClick={() => send.mutate("")}>
-            <CircleCheck className="size-4" /> Looks good, continue
+            <CircleCheck className="size-4" /> კარგია, გააგრძელეთ
           </Button>
         </div>
       </CardContent>
@@ -342,7 +342,7 @@ function Endpoints({ demo }: { demo: Demo }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>API endpoints</CardTitle>
+        <CardTitle>API მისამართები</CardTitle>
       </CardHeader>
       <CardContent className="space-y-1 text-sm">
         {rows.map((e) => {
@@ -383,21 +383,21 @@ function Results({ demo }: { demo: Demo }) {
   const tests = all.filter((c) => c.kind === "test");
   const checks = all.filter((c) => c.kind !== "test");
   const count = (list: typeof all) =>
-    list.length ? `${list.filter((c) => c.passed).length}/${list.length} passed` : "none ran";
+    list.length ? `გაიარა ${list.filter((c) => c.passed).length}/${list.length}` : "არ გაშვებულა";
   const smokeFailed = r.smoke?.includes("FAILED") || r.smoke?.includes("did not start");
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Checks, tests and smoke</CardTitle>
+        <CardTitle>შემოწმებები და ტესტები</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
         <div className="flex flex-wrap gap-4">
-          <span>Checks: <b>{count(checks)}</b></span>
-          <span>Tests: <b>{count(tests)}</b></span>
+          <span>შემოწმება: <b>{count(checks)}</b></span>
+          <span>ტესტები: <b>{count(tests)}</b></span>
           <span>
             Smoke:{" "}
             <b className={smokeFailed ? "text-red-400" : r.smoke ? "text-emerald-400" : ""}>
-              {r.smoke ? (smokeFailed ? "failed" : "passed") : "not run"}
+              {r.smoke ? (smokeFailed ? "ჩავარდა" : "გაიარა") : "არ გაშვებულა"}
             </b>
           </span>
         </div>
@@ -408,7 +408,7 @@ function Results({ demo }: { demo: Demo }) {
               <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1 truncate hover:underline">
                 <span className="font-mono text-xs text-muted-foreground">#{t.id}</span> {t.title}
               </Link>
-              {t.checks.length === 0 && <span className="text-xs text-muted-foreground">no checks recorded</span>}
+              {t.checks.length === 0 && <span className="text-xs text-muted-foreground">შემოწმება არ ჩაწერილა</span>}
               {t.checks.map((c) => (
                 <Badge
                   key={c.name}
@@ -422,7 +422,7 @@ function Results({ demo }: { demo: Demo }) {
               ))}
             </div>
           ))}
-          {tasks.length === 0 && <p className="px-3 py-2 text-muted-foreground">No finished tasks.</p>}
+          {tasks.length === 0 && <p className="px-3 py-2 text-muted-foreground">დასრულებული ტასკი არ არის.</p>}
         </div>
       </CardContent>
     </Card>
@@ -470,8 +470,8 @@ export function DemoDetail({ id }: { id: number }) {
             {d.project_name}
           </Link>
           <span>·</span>
-          <span>{d.kind === "goal" ? "Goal demo" : "Milestone demo"}</span>
-          {d.round > 0 && <span>· after {d.round} follow-up round{d.round > 1 ? "s" : ""}</span>}
+          <span>{d.kind === "goal" ? "მიზნის დემო" : "ეტაპის დემო"}</span>
+          {d.round > 0 && <span>· დამატებითი რაუნდი: {d.round}</span>}
           <span>· {timeAgo(d.ready_at ?? d.created_at)}</span>
           <DemoStatusBadge demo={d} />
         </div>
@@ -481,13 +481,13 @@ export function DemoDetail({ id }: { id: number }) {
       {!ready && (
         <div className="flex items-center gap-2 rounded-md border border-violet-700/60 px-3 py-2 text-sm text-violet-200">
           <Loader2 className="size-4 animate-spin" />
-          {d.status === "smoke" ? "QA is starting the app for screenshots…" : "Writing the summary…"}
+          {d.status === "smoke" ? "აპი ეშვება სურათებისთვის…" : "იწერება აღწერა…"}
         </div>
       )}
 
       <Card className="border-primary/40">
         <CardHeader>
-          <CardTitle>What was built and how to use it</CardTitle>
+          <CardTitle>რა გაკეთდა და როგორ გამოვიყენო</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {d.summary ? (
@@ -496,7 +496,7 @@ export function DemoDetail({ id }: { id: number }) {
             </p>
           ) : (
             <p className="text-sm text-muted-foreground">
-              {ready ? `No summary${d.summary_error ? `: ${d.summary_error}` : ""}.` : "…"}
+              {ready ? `აღწერა არ არის${d.summary_error ? `: ${d.summary_error}` : ""}.` : "…"}
             </p>
           )}
           {ready && <PreviewControls demo={d} />}
@@ -506,7 +506,7 @@ export function DemoDetail({ id }: { id: number }) {
 
       <section className="space-y-3">
         <h2 className="flex items-center gap-2 text-lg font-semibold">
-          <Play className="size-4" /> Screenshots
+          <Play className="size-4" /> სურათები
         </h2>
         <Screenshots demo={d} />
       </section>
@@ -527,7 +527,7 @@ export function NotificationToggle() {
   }, []);
   if (perm === "unsupported" || perm === "granted") {
     return perm === "granted" ? (
-      <span className="text-xs text-muted-foreground">Browser notifications are on</span>
+      <span className="text-xs text-muted-foreground">ბრაუზერის შეტყობინებები ჩართულია</span>
     ) : null;
   }
   return (
@@ -536,9 +536,9 @@ export function NotificationToggle() {
       size="sm"
       disabled={perm === "denied"}
       onClick={async () => setPerm(await Notification.requestPermission())}
-      title={perm === "denied" ? "Blocked in the browser's site settings" : undefined}
+      title={perm === "denied" ? "ბრაუზერის პარამეტრებში დაბლოკილია" : undefined}
     >
-      {perm === "denied" ? "Notifications blocked" : "Notify me when a demo is ready"}
+      {perm === "denied" ? "შეტყობინებები დაბლოკილია" : "შემატყობინე, როცა დემო მზად იქნება"}
     </Button>
   );
 }

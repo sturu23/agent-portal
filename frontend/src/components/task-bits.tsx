@@ -1,4 +1,5 @@
 import { Badge } from "@/components/ui/badge";
+import { ka } from "@/lib/labels";
 import type { TaskStatus } from "@/lib/api";
 import { shortModel } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,7 +47,7 @@ const STATUS_STYLE: Record<string, string> = {
 export function StatusBadge({ status, className }: { status: string; className?: string }) {
   return (
     <Badge variant="outline" className={cn("font-mono text-[0.8125rem]", STATUS_STYLE[status], className)}>
-      {status.replaceAll("_", " ")}
+      {ka(status)}
     </Badge>
   );
 }
@@ -69,5 +70,5 @@ export function formatCost(usd: string | number | null | undefined): string {
 export function formatDuration(ms: number | null | undefined): string {
   if (ms == null) return "—";
   const s = Math.round(ms / 1000);
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+  return s < 60 ? `${s} წმ` : `${Math.floor(s / 60)} წთ ${s % 60} წმ`;
 }

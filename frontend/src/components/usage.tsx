@@ -67,7 +67,7 @@ function UsageBar({ label, w, large = false }: { label: string; w: UsageWindow; 
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={pct ?? undefined}
-        title={pause !== null ? `The worker pauses at ${pause}%` : undefined}
+        title={pause !== null ? `${pause}%-ზე მუშაობა ჩერდება` : undefined}
       >
         {pct !== null && (
           <div
@@ -83,8 +83,8 @@ function UsageBar({ label, w, large = false }: { label: string; w: UsageWindow; 
         )}
       </div>
       <div className={cn("flex justify-between text-muted-foreground", large ? "text-xs" : "text-[11px]")}>
-        <span>{reset ? `განახლდება: ${reset}` : "no usage reported yet"}</span>
-        {large && pause !== null && <span>pause at {pause}%</span>}
+        <span>{reset ? `განახლდება: ${reset}` : "ხარჯი ჯერ არ მოსულა"}</span>
+        {large && pause !== null && <span>პაუზა {pause}%-ზე</span>}
       </div>
     </div>
   );
@@ -93,8 +93,8 @@ function UsageBar({ label, w, large = false }: { label: string; w: UsageWindow; 
 function Freshness({ u, long = false }: { u: Usage; long?: boolean }) {
   return (
     <p className="text-[11px] text-muted-foreground" title={u.freshness_note}>
-      {u.checked_at ? `updated ${timeAgo(u.checked_at)}` : "not reported yet"}
-      {long ? ` · ${u.freshness_note}` : " · last known value"}
+      {u.checked_at ? `განახლდა ${timeAgo(u.checked_at)}` : "ჯერ არ მოსულა"}
+      {long ? ` · ${u.freshness_note}` : " · ბოლო ცნობილი"}
     </p>
   );
 }
@@ -110,9 +110,9 @@ export function SidebarUsage() {
       <UsageBar label="კვირა" w={u.seven_day} />
       <div
         className="flex items-center justify-between gap-2 text-muted-foreground"
-        title={`Today's allowance: tokens used / allowed. ${u.allowance_note}`}
+        title={`დღეს დახარჯული / ნებადართული ტოკენი. ${u.allowance_note}`}
       >
-        <span>Today</span>
+        <span>დღეს</span>
         <span className="font-mono text-foreground">
           {formatTokens(u.allowance_used)} / {formatTokens(u.allowance_total)}
         </span>
@@ -139,7 +139,7 @@ function WeekChart({ u, now }: { u: Usage; now: number }) {
   if (pts.length < 2) {
     return (
       <p className="rounded-md border border-dashed p-4 text-sm text-muted-foreground">
-        The chart fills in as agent runs report usage ({pts.length} value{pts.length === 1 ? "" : "s"} so far).
+        გრაფიკი აგენტების მუშაობასთან ერთად ივსება (ჯერ {pts.length} წერტილია).
       </p>
     );
   }
@@ -166,7 +166,7 @@ function WeekChart({ u, now }: { u: Usage; now: number }) {
         viewBox={`0 0 ${W} ${H}`}
         className="w-full"
         role="img"
-        aria-label="7-day usage % over the last week"
+        aria-label="კვირის ლიმიტის ხარჯი %"
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
       >
@@ -195,7 +195,7 @@ function WeekChart({ u, now }: { u: Usage; now: number }) {
               strokeDasharray="4 3"
             />
             <text x={W - PAD.right} y={y(pause) - 4} textAnchor="end" fontSize={10} fill="#9c9c9c">
-              pause {pause}%
+              პაუზა {pause}%
             </text>
           </g>
         )}
@@ -225,12 +225,12 @@ function WeekChart({ u, now }: { u: Usage; now: number }) {
 function ShareBar({ u }: { u: Usage }) {
   const s = u.share;
   if (typeof s.portal_pct !== "number" || typeof s.other_pct !== "number") {
-    return <p className="text-sm text-muted-foreground">Portal vs. other use: {s.note}.</p>;
+    return <p className="text-sm text-muted-foreground">პორტალი და სხვა გამოყენება: {s.note}.</p>;
   }
   const total = s.portal_pct + s.other_pct || 1;
   const parts = [
-    { label: "Portal agents", value: s.portal_pct, color: PORTAL },
-    { label: "My own Claude Code / claude.ai", value: s.other_pct, color: OTHER },
+    { label: "პორტალის აგენტები", value: s.portal_pct, color: PORTAL },
+    { label: "ჩემი Claude Code / claude.ai", value: s.other_pct, color: OTHER },
   ];
   return (
     <div className="space-y-2">
@@ -255,7 +255,7 @@ function ShareBar({ u }: { u: Usage }) {
           </span>
         ))}
         <span className="text-muted-foreground">
-          · {formatTokens(s.portal_tokens)} portal tokens this week · {s.note}
+          · {formatTokens(s.portal_tokens)} ტოკენი პორტალზე ამ კვირაში · {s.note}
         </span>
       </div>
     </div>
@@ -269,11 +269,11 @@ export function UsageCard() {
   return (
     <Card className="mb-6">
       <CardHeader>
-        <CardTitle>Claude Pro usage</CardTitle>
+        <CardTitle>Claude Pro-ს ლიმიტი</CardTitle>
       </CardHeader>
       <CardContent className="space-y-5">
         {!u ? (
-          <p className="text-sm text-muted-foreground">{usage.isError ? "Usage not available" : "Loading…"}</p>
+          <p className="text-sm text-muted-foreground">{usage.isError ? "ლიმიტის მონაცემი არ არის" : "იტვირთება…"}</p>
         ) : (
           <>
             <div className="grid gap-6 sm:grid-cols-2">
@@ -282,14 +282,14 @@ export function UsageCard() {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="text-muted-foreground" title={u.allowance_note}>
-                Today&apos;s allowance{u.allowance_paced ? " (follows the weekly limit)" : ""}
+                დღევანდელი ლიმიტი{u.allowance_paced ? " (follows the weekly limit)" : ""}
               </span>
               <span className="font-mono">
                 {formatTokens(u.allowance_used)} / {formatTokens(u.allowance_total)}
               </span>
             </div>
             <section className="space-y-2">
-              <h3 className="text-sm font-medium">7-day usage over the week</h3>
+              <h3 className="text-sm font-medium">კვირის ლიმიტი დღეების მიხედვით</h3>
               <WeekChart u={u} now={usage.dataUpdatedAt} />
             </section>
             <section className="space-y-2">
