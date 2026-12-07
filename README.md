@@ -4,9 +4,10 @@ A personal AI software agency that runs on your own machine. A team of AI agents
 builds, tests and ships your projects. You supervise everything from a local dashboard.
 Single user, Windows, everything bound to `127.0.0.1`.
 
-> **Status: Phase 3 (Team workflow).** Write a goal; the CTO plans tasks; you approve the plan
-> once. Developers work in a git worktree per task, automated checks and a code reviewer gate
-> every change, and each approved branch is merged into `main` automatically.
+> **Status: Phases 1–5 built, some parts simpler than the spec.** Write a goal; the CTO plans
+> tasks; you approve the plan once. Developers work in a git worktree per task, automated checks
+> and a code reviewer gate every change, and each approved branch is merged into `main`
+> automatically. The team keeps lessons and a wiki, and the dashboard shows what it costs.
 > See [Build phases](#build-phases). Full spec: [docs/AGENT_PORTAL_SPEC.md](docs/AGENT_PORTAL_SPEC.md).
 
 ---
@@ -329,6 +330,23 @@ portal log 42                       # task #42: runs (tokens, rounds, time), eve
 detaches (the change keeps running). The CLI talks to the API from `.env` (`API_HOST`,
 `API_PORT`; `PORTAL_API_URL` overrides).
 
+## Memory, knowledge and analytics
+
+- **Lessons.** A rejected review or a failed check or run becomes a short rule for that developer
+  on that project (at most `context.max_lessons_per_agent_project`). The next prompt carries the
+  lessons and the latest notes from finished tasks (`context.memory_notes`). No model calls.
+- **Knowledge page.** Wiki pages with revisions and search, lessons, the decision log and the
+  changelog. With setting `wiki.enabled`, the Librarian updates a project's notes at most once a
+  day while the team is idle (Haiku), and "Explain" describes a finished task (Sonnet), in
+  `wiki.language`.
+- **Analytics and Overview.** Tokens per finished task, wasted tokens, cache hit rate, success
+  by agent, complexity and model with router suggestions, a daily standup and project health.
+  Computed from stored runs: no model calls. Each project also has a dependency **Graph** tab.
+
+Not built from the spec: local embeddings (search is plain text, and agents get notes and
+lessons, not wiki pages), MCP servers, a separate SDK `ApiProvider` (the API fallback goes
+through the CLI) and Mermaid rendering.
+
 ## Architecture
 
 ```mermaid
@@ -348,7 +366,6 @@ flowchart LR
       PROV[Provider interface]
     end
     CC[ClaudeCodeProvider<br/>claude -p]
-    APIP[ApiProvider<br/>Phase 5]
     REPOS[(Project repos<br/>+ worktrees)]
   end
   subgraph Docker["Docker Compose (127.0.0.1)"]
@@ -365,7 +382,6 @@ flowchart LR
   W --> RD
   W --> PG
   PROV --> CC
-  PROV --> APIP
   CC --> REPOS
   GIT --> REPOS
   CHK --> REPOS
@@ -413,10 +429,10 @@ Conventions are in [CLAUDE.md](CLAUDE.md).
 3. **Team workflow (done).** CTO planning and approval, automated checks with per-project
    dependency environments, review pipeline, approval gates, automatic merge (rebase +
    fast-forward), kanban, task detail, diff viewer, model router.
-4. **Memory and tools.** Knowledge base with local embeddings, decision log, agent lessons,
-   repo map, context packs, MCP servers.
-5. **Analytics and API.** Efficiency analytics, router stats, budgets, ApiProvider, DAG
-   view, Overview.
+4. **Memory and tools (done, without embeddings and MCP).** Knowledge wiki, decision log,
+   agent lessons, context packs.
+5. **Analytics (done).** Efficiency analytics, router statistics, budgets, API fallback,
+   dependency graph, Overview.
 
 ## Troubleshooting
 
